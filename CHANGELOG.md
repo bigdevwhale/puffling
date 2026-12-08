@@ -6,6 +6,20 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.3.0] - 2026-12-08
+
+### Added
+- **A voice for guided practices (#6):** the body scan and every other guided practice read their steps aloud, so the eyes can stay closed. The built-in steps are recorded by a calm studio voice; your own steps are read by the phone's voice. «Voice» on the start page turns it off.
+
+### Fixed
+- **Tapping the pet does something (#7):** it hops at any age; a grown-up pet also goes through its poses, and the line under it says which. A young one is told it will show its poses when grown.
+
+<!-- tg
+Puffling 1.3.0
+Сканирование тела и другие практики с шагами теперь читаются вслух – можно закрыть глаза. Выключается переключателем «Голос».
+Питомец откликается на нажатие: подпрыгивает, а взрослый показывает позы.
+-->
+
 ## [1.2.2] - 2026-11-29
 
 ### Fixed

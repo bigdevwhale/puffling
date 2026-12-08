@@ -35,6 +35,7 @@ data class Plan(
     val belly: Boolean, val course: String = "", val before: Int = 0, val bell: Long = 0,
     val cycles: Int = 0,             // a fixed number of breaths instead of minutes (the bell: three)
     val level: WimHofLevel? = null, val inhale: Double = WimHofEngine.DEFAULT_INHALE, val exhale: Double = WimHofEngine.DEFAULT_EXHALE,
+    val voice: Boolean = false,      // guided steps read aloud (#6)
 )
 
 /**
@@ -96,13 +97,16 @@ object Player {
         if (pl.belly) BreathSensor.start(ctx)
         val k = pl.p.kind
         if (k == Kind.SIT || k == Kind.GUIDED) Synth.ring(pl.bellKind, pl.volume)
+        if (k == Kind.GUIDED && pl.voice) { Voice.warm(ctx); say(pl, 2500) }
         if (k != Kind.AFFIRM) SessionService.start(ctx, pl.p.name)
         var last = SystemClock.elapsedRealtime()
+        var hushed = false
         job = scope.launch {
             while (!done) {
                 delay(33)
                 val now = SystemClock.elapsedRealtime(); val dt = (now - last) / 1000f; last = now
-                if (paused) continue
+                if (paused) { if (!hushed) { hushed = true; Voice.stop() }; continue }
+                hushed = false
                 t += dt
                 tick(dt)
                 amb?.breath = if (plan?.p?.kind == Kind.BREATH || plan?.p?.kind == Kind.WIMHOF) lungs else -1f
@@ -208,7 +212,16 @@ object Player {
     fun next() {
         val pl = plan ?: return
         step++; stepT = 0f
-        if (step >= pl.p.steps.size) finish(true) else { Synth.ring("chime", pl.volume * .35f); if (pl.haptics) buzz(15) }
+        if (step >= pl.p.steps.size) finish(true) else { Synth.ring("chime", pl.volume * .35f); if (pl.haptics) buzz(15); say(pl, 1200) }
+    }
+
+    /** Reads the step aloud after the bell has sounded, if the voice is on. */
+    private fun say(pl: Plan, after: Long) {
+        if (!pl.voice) return
+        val text = pl.p.steps.getOrNull(step)?.text ?: return
+        val ctx = app ?: return
+        val at = step
+        scope.launch { delay(after); if (plan === pl && step == at && !done) Voice.say(ctx, text, pl.volume) }
     }
 
     fun note(k: String) { noted[k] = (noted[k] ?: 0) + 1; notedN++ }
@@ -223,6 +236,7 @@ object Player {
         job?.cancel()
         app?.let { SessionService.stop(it) }
         if (pl?.belly == true) BreathSensor.stop()
+        Voice.stop()
         ending = System.currentTimeMillis()
     }
 
@@ -230,7 +244,7 @@ object Player {
     fun stop(ctx: Context) {
         job?.cancel(); amb?.stop(); amb = null
         if (plan != null) SessionService.stop(ctx)
-        BreathSensor.stop()
+        BreathSensor.stop(); Voice.stop()
         plan = null; done = false
     }
 

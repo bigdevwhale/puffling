@@ -116,7 +116,7 @@ import kotlinx.coroutines.launch
 
 /** Options of the start page that a launch passes on. */
 data class Opts(val minutes: Int? = null, val rounds: Int? = null, val breaths: Int? = null, val sound: String? = null, val bellKind: String? = null,
-                val belly: Boolean? = null, val deck: String? = null, val before: Int = 0, val cycles: Int = 0, val level: String? = null, val inhale: Double? = null, val exhale: Double? = null)
+                val belly: Boolean? = null, val voice: Boolean? = null, val deck: String? = null, val before: Int = 0, val cycles: Int = 0, val level: String? = null, val inhale: Double? = null, val exhale: Double? = null)
 
 /** The Wim Hof level a practice plays: its own preset, or the one chosen. */
 fun levelOf(p: Practice, chosen: String): WimHofLevel = if (p.level == "cus") WimHofLevel.custom(p.rounds, p.breaths, p.hold) else WimHofLevel.byId(p.level.ifEmpty { chosen })
@@ -132,7 +132,7 @@ fun launch(ctx: Context, d: Data, nav: Nav, id: String, course: String = "", bel
     val lv = if (p.kind == Kind.WIMHOF) levelOf(p, o.level ?: d.s.whLevel) else null
     val pl = Plan(p, o.minutes ?: p.minutes, o.rounds ?: lv?.defaultRounds ?: p.rounds, o.breaths ?: p.breaths, o.sound ?: (if (id == "bell") "none" else d.s.sound), o.bellKind ?: d.s.bellKind,
         d.s.volume, d.s.cues, d.s.haptics, o.belly ?: false, course, o.before, bell, cycles = if (id == "bell") 3 else o.cycles,
-        level = lv, inhale = o.inhale ?: d.s.whIn, exhale = o.exhale ?: d.s.whOut)
+        level = lv, inhale = o.inhale ?: d.s.whIn, exhale = o.exhale ?: d.s.whOut, voice = o.voice ?: d.s.voice)
     Player.start(ctx, pl)
     nav.push(Screen.Playing)
 }
@@ -148,6 +148,7 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
     var sound by remember { mutableStateOf(d.s.sound) }
     var bellKind by remember { mutableStateOf(d.s.bellKind) }
     var belly by remember { mutableStateOf(d.s.belly) }
+    var voice by remember { mutableStateOf(d.s.voice) }
     var deck by remember { mutableStateOf(p.deck.ifEmpty { "mix" }) }
     var before by remember { mutableIntStateOf(0) }
     var level by remember { mutableStateOf(d.s.whLevel) }
@@ -203,6 +204,10 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
                 }
                 if (p.kind != Kind.AFFIRM) OptRow(tr("Фон", "Sound")) {
                     ChipsScroll(listOf("sea" to tr("Море", "Sea"), "rain" to tr("Дождь", "Rain"), "wind" to tr("Ветер", "Wind"), "fire" to tr("Костёр", "Fire"), "none" to tr("Тишина", "Silence")), sound) { sound = it } }
+                if (p.kind == Kind.GUIDED) OptRow(tr("Голос", "Voice")) {
+                    Row(Modifier.fillMaxWidth().clickable { voice = !voice }, verticalAlignment = Alignment.CenterVertically) {
+                        Text(tr("читает шаги вслух – можно закрыть глаза", "reads the steps aloud – close your eyes"), style = T.small, modifier = Modifier.weight(1f))
+                        androidx.compose.material3.Switch(voice, { voice = it }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = C.acc)) } }
                 if (p.kind == Kind.SIT || p.kind == Kind.GUIDED) OptRow(tr("Колокол", "Bell")) {
                     ChipsScroll(listOf("bowl" to tr("Чаша", "Bowl"), "bell" to tr("Колокол", "Bell"), "chime" to tr("Тингша", "Tingsha"), "gong" to tr("Гонг", "Gong")), bellKind) { bellKind = it; app.puffling.work.Synth.ring(it, d.s.volume) } }
                 if ((p.kind == Kind.BREATH || p.kind == Kind.SIT) && BreathSensor.available(ctx)) OptRow(tr("На живот", "On belly")) {
@@ -218,9 +223,9 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
         }
         Btn(tr("Начать", "Begin"), Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), color = col) {
             nav.pop()
-            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, deck, before, level = level, inhale = inhale, exhale = exhale))
+            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, voice, deck, before, level = level, inhale = inhale, exhale = exhale))
             val keepLevel = p.level.isEmpty() && p.kind == Kind.WIMHOF
-            ctx.container.write { settings.update { it.copy(belly = belly, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale) } }
+            ctx.container.write { settings.update { it.copy(belly = belly, voice = voice, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale) } }
         }
     }
 }

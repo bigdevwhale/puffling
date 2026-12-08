@@ -1,5 +1,7 @@
 package app.puffling.ui.pets
 
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -222,19 +224,35 @@ fun PetPage(id: Long, d: Data, nav: Nav) {
     var rename by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf(p.name) }
     var pose by remember { mutableStateOf(Pose.IDLE) }
+    // a tap: the pet hops; grown up, it also shows its poses (#7)
+    val hop = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val poses = st >= Stage.ADULT
     Page("", { nav.pop() }) {
         app.puffling.ui.components.Hint("pet", d.s.seen, app.puffling.ui.components.Icons.PAW, tr("Питомец", "Your pet"), tr("Нажмите на него – покажет позы. Внизу выберите, где он: ведёт команду, рядом или отдыхает дома.", "Tap it to see its poses. Below, choose its place: leading, beside, or resting at home."), Modifier.padding(bottom = 10.dp))
         // the hero: the pet big, its name and kind under it, on its own colour
         Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(androidx.compose.ui.graphics.Brush.verticalGradient(listOf(col.copy(alpha = .28f), col.copy(alpha = .06f))))
-            .clickable { if (st != Stage.EGG) pose = Pose.entries[(pose.ordinal + 1) % Pose.entries.size] }.padding(top = 10.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            if (st == Stage.EGG) PetView(p, 190.dp) else Creature(p.species, st, pose, 210.dp, p.shiny)
+            .clickable {
+                if (st == Stage.EGG) return@clickable
+                if (poses) pose = Pose.entries[(pose.ordinal + 1) % Pose.entries.size]
+                scope.launch {
+                    hop.animateTo(1f, androidx.compose.animation.core.tween(170, easing = androidx.compose.animation.core.FastOutSlowInEasing))
+                    hop.animateTo(0f, androidx.compose.animation.core.spring(dampingRatio = .45f, stiffness = 500f))
+                } }.padding(top = 10.dp, bottom = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            if (st == Stage.EGG) PetView(p, 190.dp) else Creature(p.species, st, pose, 210.dp, p.shiny, Modifier.graphicsLayer { translationY = -hop.value * 34.dp.toPx() })
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(p.name, style = T.title)
                 if (p.shiny) Text("  ★", style = T.h3.copy(color = C.gold))
                 Box(Modifier.padding(start = 4.dp).size(34.dp).clip(CircleShape).clickable { rename = true }, contentAlignment = Alignment.Center) { Icon(Icons.EDIT, C.mute, 16.dp) }
             }
             Text(sp.name + (if (p.shiny) tr(" · редкий окрас", " · rare colouring") else ""), style = T.body.copy(color = C.mute))
-            if (st != Stage.EGG) Text(tr("нажмите – покажет, что умеет", "tap – it shows what it can do"), style = T.tiny, modifier = Modifier.padding(top = 4.dp))
+            if (st != Stage.EGG) Text(when {
+                !poses -> tr("нажмите – подпрыгнет. Позы покажет, когда станет взрослым", "tap – it hops. Grown up, it shows its poses")
+                pose == Pose.IDLE -> tr("нажмите – покажет, что умеет", "tap – it shows what it can do")
+                pose == Pose.PRACTICE -> tr("практикует · нажмите ещё", "practising · tap again")
+                pose == Pose.JOY -> tr("радуется · нажмите ещё", "happy · tap again")
+                else -> tr("спит · нажмите ещё", "asleep · tap again")
+            }, style = T.tiny, modifier = Modifier.padding(top = 4.dp))
         }
         // growth as four steps
         Column(Modifier.padding(top = 12.dp).fillMaxWidth().card(20.dp).padding(16.dp)) {
