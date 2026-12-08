@@ -14,3 +14,4 @@
 /design
 /art/*.log
 /art/*.txt
+__pycache__/
