@@ -202,7 +202,8 @@ private fun MoodMap(d: Data, span: Span) {
 @Composable
 private fun SessionRow(x: Session, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(onClick = onClick).padding(horizontal = 16.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Color(Element.of(x.el).color)))
+        val p = app.puffling.domain.Practices.find(x.practice)
+        if (p != null) app.puffling.ui.practice.Emblem(p, 36.dp) else Box(Modifier.size(8.dp).clip(CircleShape).background(Color(Element.of(x.el).color)))
         Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
             Text(if (x.practice == "bolt") tr("Тест задержки", "Breath-hold test") else x.name, style = T.body, maxLines = 1)
             Text(relDay(dayOf(x.start)), style = T.tiny)

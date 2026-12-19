@@ -41,6 +41,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -70,6 +71,7 @@ import app.puffling.domain.Deep
 import app.puffling.domain.Element
 import app.puffling.domain.Kind
 import app.puffling.domain.Ph
+import app.puffling.domain.Phase
 import app.puffling.domain.Pets
 import app.puffling.domain.Practice
 import app.puffling.domain.Practices
@@ -116,7 +118,11 @@ import kotlinx.coroutines.launch
 
 /** Options of the start page that a launch passes on. */
 data class Opts(val minutes: Int? = null, val rounds: Int? = null, val breaths: Int? = null, val sound: String? = null, val bellKind: String? = null,
-                val belly: Boolean? = null, val voice: Boolean? = null, val deck: String? = null, val before: Int = 0, val cycles: Int = 0, val level: String? = null, val inhale: Double? = null, val exhale: Double? = null)
+                val belly: Boolean? = null, val voice: Boolean? = null, val deck: String? = null, val before: Int = 0, val cycles: Int = 0, val level: String? = null, val inhale: Double? = null, val exhale: Double? = null,
+                val max: Int? = null)
+
+/** The longest hold the apnea tables are set from: the one the user chose, or their best so far, or a minute and a half. */
+fun tableMax(d: Data): Int = d.s.maxHold.takeIf { it > 0 } ?: (d.sessions.filter { it.practice != "bolt" }.flatMap { it.holdList() }.maxOrNull() ?: 90).let { (it + 14) / 15 * 15 }.coerceIn(45, 300)
 
 /** The Wim Hof level a practice plays: its own preset, or the one chosen. */
 fun levelOf(p: Practice, chosen: String): WimHofLevel = if (p.level == "cus") WimHofLevel.custom(p.rounds, p.breaths, p.hold) else WimHofLevel.byId(p.level.ifEmpty { chosen })
@@ -127,11 +133,11 @@ fun feelColor(n: Int) = when (n) { 1 -> Color(0xFF5E9C76); 2 -> Color(0xFF7DB0A0
 
 /** Starts a practice with the settings' defaults and [o], and opens the session screen. */
 fun launch(ctx: Context, d: Data, nav: Nav, id: String, course: String = "", bell: Long = 0, o: Opts = Opts()) {
-    val p0 = Practices.of(id)
+    val p0 = Practices.of(id).let { if (it.table) Practices.table(id, o.max ?: tableMax(d)) else it }
     val p = if (p0.kind == Kind.AFFIRM && o.deck != null) p0.copy(deck = o.deck) else p0
     val lv = if (p.kind == Kind.WIMHOF) levelOf(p, o.level ?: d.s.whLevel) else null
     val pl = Plan(p, o.minutes ?: p.minutes, o.rounds ?: lv?.defaultRounds ?: p.rounds, o.breaths ?: p.breaths, o.sound ?: (if (id == "bell") "none" else d.s.sound), o.bellKind ?: d.s.bellKind,
-        d.s.volume, d.s.cues, d.s.haptics, o.belly ?: false, course, o.before, bell, cycles = if (id == "bell") 3 else o.cycles,
+        d.s.volume, d.s.cues, d.s.haptics, o.belly ?: false, course, o.before, bell, cycles = if (id == "bell") 3 else if (o.cycles > 0) o.cycles else p.rounds0,
         level = lv, inhale = o.inhale ?: d.s.whIn, exhale = o.exhale ?: d.s.whOut, voice = o.voice ?: d.s.voice)
     Player.start(ctx, pl)
     nav.push(Screen.Playing)
@@ -141,7 +147,9 @@ fun launch(ctx: Context, d: Data, nav: Nav, id: String, course: String = "", bel
 @Composable
 fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
     val ctx = LocalContext.current
-    val p = Practices.find(b.practice) ?: run { nav.pop(); return }
+    var max by remember { mutableIntStateOf(tableMax(d)) }
+    var measure by remember { mutableStateOf(false) }
+    val p = (Practices.find(b.practice) ?: run { nav.pop(); return }).let { if (it.table) Practices.table(it.id, max) else it }
     var minutes by remember { mutableIntStateOf(p.minutes) }
     var rounds by remember { mutableIntStateOf(p.rounds) }
     var breaths by remember { mutableIntStateOf(p.breaths) }
@@ -169,17 +177,24 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
         }
         Column(Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             app.puffling.ui.components.Hint("begin", d.s.seen, app.puffling.ui.components.Icons.PLAY, tr("Перед началом", "Before you begin"), tr("Выберите длительность и фон. «Как сейчас внутри» – по желанию: потом «Итоги» покажут, что помогает именно вам.", "Pick the length and the sound. How it feels inside is optional: later the summary shows what helps you."), Modifier.padding(bottom = 10.dp))
-            Box(Modifier.size(148.dp).clip(CircleShape).background(Brush.radialGradient(listOf(col.copy(alpha = .3f), col.copy(alpha = .06f)))), contentAlignment = Alignment.Center) {
-                d.leader?.let { lead -> Creature(lead.species, maxOf(lead.stage(), Stage.BABY), Pose.PRACTICE, 136.dp, lead.shiny, glow = false) } }
+            Box {
+                Box(Modifier.size(148.dp).clip(CircleShape).background(Brush.radialGradient(listOf(col.copy(alpha = .3f), col.copy(alpha = .06f)))), contentAlignment = Alignment.Center) {
+                    d.leader?.let { lead -> Creature(lead.species, maxOf(lead.stage(), Stage.BABY), Pose.PRACTICE, 136.dp, lead.shiny, glow = false) } }
+                // the practice's own emblem, as a badge on the pet's circle
+                Box(Modifier.align(Alignment.BottomEnd).offset(x = 14.dp, y = 4.dp).size(60.dp).clip(RoundedCornerShape(18.dp)).background(C.card), contentAlignment = Alignment.Center) {
+                    Emblem(p, 54.dp) }
+            }
             Text(p.name, style = T.title.copy(fontSize = 24.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-            val meta = listOfNotNull(p.el.label, when (p.kind) { Kind.BREATH, Kind.SIT -> null; else -> lengthOf(p) },
-                if (p.kind == Kind.BREATH) p.pattern.take(6).joinToString("-") { fmt1(it.secs) } else null)
+            val meta = listOfNotNull(p.el.label, when (p.kind) { Kind.SIT -> null; Kind.BREATH -> if (p.rounds0 > 0) lengthOf(p) else null; else -> lengthOf(p) },
+                if (p.kind == Kind.BREATH && !p.table) p.shape else null)
             Text(meta.joinToString(" · "), style = T.small.copy(color = col), modifier = Modifier.padding(top = 2.dp))
             if (course != null) Text(tr("Курс «${course.name}», день ${(b.course.substringAfter(':').toIntOrNull() ?: 0) + 1}", "Course «${course.name}», day ${(b.course.substringAfter(':').toIntOrNull() ?: 0) + 1}"),
                 style = T.smallB.copy(color = Color(course.color)), modifier = Modifier.padding(top = 4.dp))
             if (p.about.isNotBlank()) Text(p.about, style = T.body.copy(color = C.mute), textAlign = TextAlign.Center, maxLines = if (more) 20 else 2, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = 10.dp).clickable { more = !more })
-            if (p.kind == Kind.WIMHOF) Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(50)).background(C.goldSoft).clickable { safety = !safety }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (p.kind == Kind.BREATH && b.practice != "bell") Text(tr("Сделать свою на основе этой", "Make your own from this one"), style = T.smallB.copy(color = col),
+                modifier = Modifier.padding(top = 8.dp).clickable { nav.push(Screen.OwnEdit(0, Kind.BREATH.code, if (p.own) p.id else b.practice)) })
+            if (p.kind == Kind.WIMHOF || p.table) Row(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(50)).background(C.goldSoft).clickable { safety = !safety }.padding(horizontal = 12.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.DROP, C.gold, 14.dp); Text(tr("  Только сидя или лёжа", "  Only sitting or lying down"), style = T.smallB.copy(color = C.gold)) }
             if (safety) Text(tr("Никогда в воде, в ванне и за рулём. Головокружение и покалывание – нормально, но не терпите через силу. При болезнях сердца, эпилепсии и беременности – не надо.",
                 "Never in water, in the bath or at the wheel. Light-headedness and tingling are normal, but don't push through. Not with heart conditions, epilepsy or in pregnancy."),
@@ -188,7 +203,19 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
             // the options, one quiet card
             Column(Modifier.fillMaxWidth().card(18.dp).padding(horizontal = 14.dp, vertical = 6.dp)) {
                 when (p.kind) {
-                    Kind.BREATH, Kind.SIT -> OptRow(tr("Минут", "Minutes")) { ChipsScroll(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { "$it" to "$it" }, "$minutes") { minutes = it.toInt() } }
+                    Kind.BREATH -> if (p.table) {
+                        OptRow(tr("Максимум", "Your max")) { ChipsScroll((listOf(45, 60, 75, 90, 105, 120, 150, 180, 210, 240, 300) + max).distinct().sorted().map { "$it" to clock(it) }, "$max") { max = it.toInt() } }
+                        Text(tr("Не знаете свою самую долгую задержку? Измерить", "Don't know your longest hold? Measure it"), style = T.smallB.copy(color = C.acc),
+                            modifier = Modifier.padding(start = 76.dp, bottom = 4.dp).clickable { measure = true })
+                        val s = p.schedule; val hi = p.pattern.indexOfFirst { it.ph == Ph.HOLD }; val fr = p.pattern.indexOfFirst { it.ph == Ph.FREE }
+                        fun rest(l: List<Double>) = clock((l[fr] + l.getOrElse(fr + 1) { 0.0 }).toInt())
+                        OptRow(tr("Задержки", "Holds")) { Text(s.joinToString("→") { clock(it[hi].toInt()) }.let { if (s.map { it[hi] }.distinct().size == 1) clock(s[0][hi].toInt()) + tr(" × ${s.size}", " × ${s.size}") else it }, style = T.small.copy(color = C.ink)) }
+                        OptRow(tr("Отдых", "Rest")) { Text(s.map { rest(it) }.let { if (it.distinct().size == 1) it[0] else "${it.first()} → ${it.last()}" }, style = T.small.copy(color = C.ink)) }
+                        OptRow(tr("Всего", "In all")) { Text(tr("~${(p.secsFor(0) / 60).toInt()} мин", "~${(p.secsFor(0) / 60).toInt()} min"), style = T.small.copy(color = C.ink)) }
+                    } else if (p.rounds0 > 0) {
+                        OptRow(tr("Кругов", "Rounds")) { Text(tr("${p.rounds0} · ~${Math.round(p.secsFor(0) / 60)} мин", "${p.rounds0} · ~${Math.round(p.secsFor(0) / 60)} min"), style = T.small.copy(color = C.ink)) }
+                    } else OptRow(tr("Минут", "Minutes")) { ChipsScroll(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { "$it" to "$it" }, "$minutes") { minutes = it.toInt() } }
+                    Kind.SIT -> OptRow(tr("Минут", "Minutes")) { ChipsScroll(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { "$it" to "$it" }, "$minutes") { minutes = it.toInt() } }
                     Kind.WIMHOF -> if (lv != null) {
                         if (p.level.isEmpty()) OptRow(tr("Уровень", "Level")) { ChipsScroll(WimHofLevel.ALL.map { it.id to it.name }, level) { level = it } }
                         if (lv.maxRounds > lv.defaultRounds) OptRow(tr("Раунды", "Rounds")) { ChipsScroll((lv.defaultRounds..lv.maxRounds).map { "$it" to "$it" }, "$rounds") { rounds = it.toInt() } }
@@ -223,9 +250,44 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
         }
         Btn(tr("Начать", "Begin"), Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), color = col) {
             nav.pop()
-            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, voice, deck, before, level = level, inhale = inhale, exhale = exhale))
+            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, voice, deck, before, level = level, inhale = inhale, exhale = exhale, max = max))
             val keepLevel = p.level.isEmpty() && p.kind == Kind.WIMHOF
-            ctx.container.write { settings.update { it.copy(belly = belly, voice = voice, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale) } }
+            ctx.container.write { settings.update { it.copy(belly = belly, voice = voice, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale,
+                maxHold = if (p.table) max else it.maxHold) } }
+        }
+    }
+    if (measure) MaxHoldSheet({ measure = false }) { max = it; measure = false; ctx.container.write { settings.update { s -> s.copy(maxHold = it) } } }
+}
+
+/**
+ * Measuring the longest hold the tables are set from: a full breath in, hold as long as is comfortable, tap at the
+ * first real need to breathe. Rounded to five seconds.
+ */
+@Composable
+private fun MaxHoldSheet(onDismiss: () -> Unit, onDone: (Int) -> Unit) {
+    var state by remember { mutableIntStateOf(0) }  // 0 ready, 1 holding, 2 result
+    var start by remember { mutableLongStateOf(0L) }
+    var secs by remember { mutableIntStateOf(0) }
+    LaunchedEffect(state) { while (state == 1) { secs = ((System.currentTimeMillis() - start) / 1000).toInt(); kotlinx.coroutines.delay(100) } }
+    app.puffling.ui.components.Sheet(onDismiss) {
+        Text(tr("Самая долгая задержка", "Your longest hold"), style = T.h2)
+        when (state) {
+            0 -> {
+                Text(tr("Сядьте или лягте. Подышите спокойно минуту, потом сделайте полный вдох и нажмите «Старт». Держите, пока комфортно, и нажмите, когда станет нужно вдохнуть. Никогда в воде.",
+                    "Sit or lie down. Breathe calmly for a minute, then take a full breath in and tap «Start». Hold while it's comfortable, and tap when you need to breathe. Never in water."), style = T.body, modifier = Modifier.padding(top = 8.dp))
+                Btn(tr("Старт", "Start"), Modifier.padding(top = 16.dp).fillMaxWidth()) { start = System.currentTimeMillis(); secs = 0; state = 1 }
+            }
+            1 -> {
+                Text(clock(secs), style = T.big.copy(fontSize = 56.sp), modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+                Btn(tr("Вдохнуть", "Breathe in"), Modifier.padding(top = 16.dp).fillMaxWidth(), color = C.ok) { secs = ((System.currentTimeMillis() - start) / 1000).toInt(); state = 2 }
+            }
+            else -> {
+                val r = ((secs + 2) / 5 * 5).coerceIn(30, 600)
+                Text(clock(secs), style = T.big, modifier = Modifier.align(Alignment.CenterHorizontally).padding(top = 12.dp))
+                Text(tr("Таблицы возьмут ${clock(r)} за ваш максимум.", "The tables will take ${clock(r)} as your longest."), style = T.body, modifier = Modifier.padding(top = 6.dp))
+                Btn(tr("Взять ${clock(r)}", "Use ${clock(r)}"), Modifier.padding(top = 16.dp).fillMaxWidth()) { onDone(r) }
+                Ghost(tr("Ещё раз", "Again"), Modifier.padding(top = 8.dp).fillMaxWidth()) { state = 0 }
+            }
         }
     }
 }
@@ -282,7 +344,7 @@ fun FeelRow(sel: Int, light: Boolean = false, onSel: (Int) -> Unit) {
     }
 }
 
-fun phColor(p: Ph) = when (p) { Ph.IN, Ph.TOP -> Color(0xFF5FA8C9); Ph.OUT -> Color(0xFF5E9C76); else -> Color(0xFFE0A63A) }
+fun phColor(p: Ph) = when (p) { Ph.IN, Ph.TOP -> Color(0xFF5FA8C9); Ph.OUT -> Color(0xFF5E9C76); Ph.FREE -> Color(0xFF8C7BB8); else -> Color(0xFFE0A63A) }
 
 /** The session itself: dark and quiet, the pet in the middle. */
 @Composable
@@ -316,6 +378,10 @@ fun SessionScreen(d: Data, nav: Nav) {
         }
     }
     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF16263A), C.night)))) {
+        // the family's quiet scene behind the pet, dimmed so the breath stays the brightest thing
+        Pics.backdrop(LocalContext.current, if (p.kind == Kind.WIMHOF) app.puffling.domain.Element.DEEP else p.el)?.let { bg ->
+            Pic(bg, Modifier.fillMaxSize(), androidx.compose.ui.layout.ContentScale.Crop, alpha = .75f)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x66101A28), .55f to Color(0x33101A28), 1f to Color(0xE6101A28)))) }
         Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.size(44.dp).clip(CircleShape).clickable { if (!Player.done) ask = true }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, Color.White.copy(alpha = .7f), 22.dp) }
@@ -376,12 +442,30 @@ private fun Pacer(d: Data, pl: Plan) {
         if (lead != null) Creature(lead.species, maxOf(lead.stage(), Stage.BABY), Pose.PRACTICE, s, lead.shiny, Modifier.graphicsLayer { val k = petScale(Player.lungs); scaleX = k; scaleY = k }, lungs = Player.lungs, glow = false)
         Column(Modifier.align(Alignment.BottomCenter).padding(bottom = 26.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             AnimatedContent(ph?.ph?.label ?: "", transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "ph") { Text(it, style = T.title.copy(color = Color.White, fontSize = 34.sp)) }
-            if (!ph?.note.isNullOrBlank()) Text(ph!!.note, style = T.body.copy(color = Color.White.copy(alpha = .7f)))
-            Text("${kotlin.math.ceil(Player.phaseLeft.toDouble()).toInt().coerceAtLeast(1)}", style = T.big.copy(color = Color.White.copy(alpha = .8f)))
+            val getReady = ph?.ph == Ph.FREE && Player.ready
+            val note = when {
+                getReady -> tr("готовьтесь: вдох и задержка ${clock(Player.holdAheadLen().toInt())}", "get ready: a breath in and a ${clock(Player.holdAheadLen().toInt())} hold")
+                else -> ph?.note?.ifBlank { null } ?: if (ph?.ph == Ph.FREE) tr("дышите как обычно", "breathe as usual") else null
+            }
+            if (note != null) Text(note, style = T.body.copy(color = if (getReady) Color(0xFFF2C46B) else Color.White.copy(alpha = .7f)))
+            val left = kotlin.math.ceil(Player.phaseLeft.toDouble()).toInt().coerceAtLeast(1)
+            Text(if (left >= 60) clock(left) else "$left", style = T.big.copy(color = Color.White.copy(alpha = .8f)))
+            // a long hold can be let go: the round goes on, the hold counts as far as it went
+            if ((ph?.ph == Ph.HOLD || ph?.ph == Ph.EMPTY) && Player.phaseLen >= 15f)
+                Box(Modifier.padding(top = 6.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .14f)).clickable { Player.breatheNow() }.padding(horizontal = 22.dp, vertical = 10.dp)) {
+                    Text(tr("Вдохнуть", "Breathe in"), style = T.bodyB.copy(color = Color.White)) }
+            // a growing practice shows where it is now
+            if (pl.p.grows && Player.lens.isNotEmpty())
+                Text(tr("этот круг: ", "this round: ") + roundLine(pl.p.pattern, Player.lens), style = T.tiny.copy(color = Color.White.copy(alpha = .5f)), modifier = Modifier.padding(top = 6.dp))
             if (pl.belly) BellyLine()
         }
     }
 }
+
+/** A round's phases as a short line: «4-7-8 s», or, with long rests and holds, «rest 1:57 · in 3 s · hold 0:45». */
+fun roundLine(pat: List<Phase>, lens: List<Double>): String =
+    if (lens.none { it >= 60 }) lens.take(6).joinToString("-") { fmt1(it) } + tr(" с", " s")
+    else lens.indices.take(6).joinToString(" · ") { i -> pat.getOrNull(i)?.ph?.label?.lowercase().orEmpty() + " " + (if (lens[i] >= 60) clock(lens[i].toInt()) else fmt1(lens[i]) + tr(" с", " s")) }
 
 /** The breath the phone feels on the belly, as a small line and breaths a minute. */
 @Composable

@@ -25,15 +25,55 @@ enum class Kind(val code: String, val ru: String, val en: String) {
     companion object { fun of(c: String) = entries.firstOrNull { it.code == c } ?: BREATH }
 }
 
-/** One part of a breath: in, hold full, out, hold empty. [top] is a second, short sip of air on top of the first. */
+/**
+ * One part of a breath: in, hold full, out, hold empty. [top] is a second, short sip of air on top of the first.
+ * [free] is rest between holds: breathe as you like (the tables).
+ */
 enum class Ph(val code: Char, val ru: String, val en: String) {
-    IN('i', "Вдох", "In"), TOP('t', "Ещё вдох", "Top up"), HOLD('h', "Задержка", "Hold"), OUT('o', "Выдох", "Out"), EMPTY('e', "Пауза", "Pause");
+    IN('i', "Вдох", "In"), TOP('t', "Ещё вдох", "Top up"), HOLD('h', "Задержка", "Hold"), OUT('o', "Выдох", "Out"), EMPTY('e', "Пауза", "Pause"),
+    FREE('f', "Отдых", "Rest");
     val label get() = tr(ru, en)
+    /** The name in the editor, where the two holds must be told apart. */
+    val full get() = when (this) { HOLD -> tr("Задержка на вдохе", "Hold, full"); EMPTY -> tr("Задержка на выдохе", "Hold, empty"); TOP -> tr("Ещё глоток вдоха", "A sip on top"); else -> label }
+    /** The phases that move air, with a breath sound. */
+    val breathes get() = this == IN || this == TOP || this == OUT
     companion object { fun of(c: Char) = entries.firstOrNull { it.code == c } }
 }
 
-data class Phase(val ph: Ph, val secs: Double, val noteRu: String = "", val noteEn: String = "") {
+/**
+ * A phase lasts [secs] seconds, or, when [ref] ≥ 0, [k] times the phase at index [ref] of the same round
+ * («out twice the in-breath»). A phase is tied only to a phase in seconds, never to another tied one.
+ */
+data class Phase(val ph: Ph, val secs: Double, val noteRu: String = "", val noteEn: String = "", val k: Double = 1.0, val ref: Int = -1) {
     val note get() = tr(noteRu, noteEn)
+    val tied get() = ref >= 0
+}
+
+/**
+ * How a breathing pattern changes from round to round. [what] grows: the phase at that index, or, with [WHOLE], the
+ * whole round in proportion (the first phase in seconds leads); [NONE] nothing. It changes by [step] seconds every
+ * [every] rounds until [limit] seconds (0: no limit); a [ladder] then goes back down to the start. Tied phases follow
+ * their phase. [rounds] > 0 ends the practice after so many rounds.
+ */
+data class Grow(val what: Int = NONE, val step: Double = 0.0, val every: Int = 1, val limit: Double = 0.0, val ladder: Boolean = false, val rounds: Int = 0) {
+    private val n get() = every.coerceAtLeast(1)
+    val on get() = what != NONE && step != 0.0
+    /** A limit on the wrong side of the start means none. */
+    private fun lim(start: Double) = limit > 0 && (limit - start) * step > 0
+    /** Steps from [start] to the limit. */
+    fun span(start: Double): Int = if (!on || !lim(start)) 0 else kotlin.math.ceil((limit - start) / step - 1e-9).toInt()
+    /** The leading phase's seconds in round [round], from [start]. */
+    fun at(start: Double, round: Int): Double {
+        if (!on) return start
+        val k = round / n; val sp = span(start)
+        val pos = if (ladder && sp > 0) (if (k <= sp) k else (2 * sp - k).coerceAtLeast(0)) else k
+        var u = start + step * pos
+        if (lim(start)) u = if (step > 0) minOf(u, limit) else maxOf(u, limit)
+        return u.coerceAtLeast(.5)
+    }
+    /** The rounds it has by itself: its own count, or a ladder up and down once; 0 when minutes decide. */
+    fun natural(start: Double): Int { val sp = span(start); return when { rounds > 0 -> rounds; ladder && sp > 0 -> (2 * sp + 1) * n; else -> 0 } }
+    companion object { const val NONE = -2; const val WHOLE = -1 }
 }
 
 /** A step of a guided practice: what to do and how long. [ask] steps let the user write a line (gratitude). */
@@ -46,7 +86,7 @@ data class Practice(
     val aboutRu: String, val aboutEn: String,
     val minutes: Int = 5,                    // the usual length (breathing and sitting can be changed)
     val pattern: List<Phase> = emptyList(),  // BREATH: one cycle
-    val ramp: Double = 0.0,                  // BREATH: seconds added to the out-breath each minute, up to double
+    val grow: Grow? = null,                  // BREATH: how the cycle changes from round to round
     val steps: List<Step> = emptyList(),     // GUIDED
     val rounds: Int = 3, val breaths: Int = 30, // WIMHOF
     val bell: Int = 0,                       // SIT: a soft bell every this many minutes, 0 none
@@ -58,21 +98,83 @@ data class Practice(
 ) {
     val name get() = tr(ru, en)
     val about get() = tr(aboutRu, aboutEn)
-    val cycle get() = pattern.sumOf { it.secs }
+    /** The phase that leads the growth: the one that grows, or, for the whole round, the first in seconds. */
+    val lead: Int get() = grow?.let { g -> if (g.what >= 0) g.what.takeIf { it < pattern.size && !pattern[it].tied } else pattern.indexOfFirst { !it.tied } } ?: -1
+    /** Seconds of each phase in round [round]. */
+    fun lens(round: Int): List<Double> {
+        val g = grow; val ld = lead
+        val base = pattern.map { it.secs }.toMutableList()
+        if (g != null && g.on && ld >= 0) {
+            val start = pattern[ld].secs; val now = g.at(start, round)
+            if (g.what == Grow.WHOLE) { val f = now / start; for (i in base.indices) base[i] = pattern[i].secs * f } else base[ld] = now
+        }
+        return pattern.mapIndexed { i, p -> (if (p.tied && p.ref in pattern.indices && !pattern[p.ref].tied) p.k * base[p.ref] else base[i]).coerceAtLeast(.5) }
+    }
+    /** Rounds it ends after by itself, 0 when it runs by the minutes. */
+    val rounds0 get() = grow?.let { g -> g.natural(pattern.getOrNull(lead)?.secs ?: 0.0) } ?: 0
+    val grows get() = grow?.on == true && lead >= 0
+    /** The rounds of a usual session: all of them, or as many as fit in [minutes]. */
+    val schedule: List<List<Double>> by lazy { scheduleFor(minutes) }
+    fun scheduleFor(min: Int): List<List<Double>> {
+        if (kind != Kind.BREATH || pattern.isEmpty()) return emptyList()
+        val n = rounds0
+        if (n > 0) return List(n.coerceAtMost(2000)) { lens(it) }
+        val out = ArrayList<List<Double>>(); var t = 0.0
+        while (t < min * 60 && out.size < 2000) { val l = lens(out.size); out += l; t += l.sum() }
+        return out
+    }
+    /** Seconds of a whole session played by itself (rounds) or [min] minutes. */
+    fun secsFor(min: Int) = if (rounds0 > 0) scheduleFor(min).sumOf { it.sum() } else min * 60.0
+    /** The average round, seconds: what slow and fast are judged by. */
+    val cycle: Double get() = schedule.let { s -> if (s.isEmpty()) pattern.sumOf { it.secs } else s.sumOf { it.sum() } / s.size }
     /** Breaths a minute, for breathing patterns. */
     val bpm get() = if (cycle > 0) 60 / cycle else 0.0
     val slow get() = kind == Kind.BREATH && bpm in 0.1..6.5
-    val longExhale get() = kind == Kind.BREATH && (pattern.filter { it.ph == Ph.OUT }.sumOf { it.secs }) >= 1.6 * pattern.filter { it.ph == Ph.IN || it.ph == Ph.TOP }.sumOf { it.secs }
-    val box get() = kind == Kind.BREATH && pattern.size == 4 && pattern.map { it.secs }.distinct().size == 1
+    private fun sumOf(vararg ph: Ph) = schedule.sumOf { l -> l.indices.filter { pattern[it].ph in ph }.sumOf { l[it] } }
+    val longExhale: Boolean by lazy { kind == Kind.BREATH && sumOf(Ph.OUT) >= 1.6 * sumOf(Ph.IN, Ph.TOP) && sumOf(Ph.OUT) > 0 }
+    val box: Boolean by lazy { kind == Kind.BREATH && pattern.size == 4 && pattern.map { it.ph } == listOf(Ph.IN, Ph.HOLD, Ph.OUT, Ph.EMPTY) &&
+        schedule.isNotEmpty() && schedule.all { l -> l.distinct().size == 1 } }
+    /** Apnea tables: the holds are set from the user's longest hold. */
+    val table get() = id == "co2" || id == "o2"
+    /** The shape at a glance: «4-7-8», or how it grows, «4-8 → 6-12». */
+    val shape: String get() {
+        val s = schedule; if (s.isEmpty()) return pattern.take(6).joinToString("-") { fmt1(it.secs) }
+        fun one(l: List<Double>) = l.take(6).joinToString("-") { fmt1(it) }
+        val a = one(s.first()); val far = s.maxBy { it.sum() }.let(::one); val b = if (s.first().sum() > s.last().sum() && far == a) one(s.last()) else far
+        return if (a == b) a else "$a → $b"
+    }
     val guidedSecs get() = steps.sumOf { it.secs }
 }
 
 object Practices {
-    private fun pat(s: String): List<Phase> = s.split(',').mapNotNull { t -> val p = Ph.of(t.trim().firstOrNull() ?: ' ') ?: return@mapNotNull null
-        Phase(p, t.trim().drop(1).replace(',', '.').toDoubleOrNull() ?: 4.0) }
-    fun code(l: List<Phase>) = l.joinToString(",") { "${it.ph.code}${fmtSecs(it.secs)}" }
-    private fun fmtSecs(v: Double) = if (v % 1.0 == 0.0) v.toInt().toString() else v.toString()
+    /**
+     * A pattern as text: phases «i4,h7,o8»; a phase tied to another with «@», «o2@0» – twice phase 0. Then, after «;»,
+     * how it grows: «g» what (a phase's index, «a» the whole round), «s» the step, «n» every so many rounds, «m» the limit,
+     * «c» rounds, «l» a ladder. «i4,h7,o2@0;g0;s0.5;n2;m8» – the in-breath from 4 to 8 s by half a second every two rounds,
+     * the hold seven seconds, the out-breath always twice the in-breath.
+     */
+    private fun pat(s: String): List<Phase> = s.substringBefore(';').split(',').mapNotNull { t0 -> val t = t0.trim(); val p = Ph.of(t.firstOrNull() ?: ' ') ?: return@mapNotNull null
+        val v = t.drop(1)
+        if ('@' in v) Phase(p, 4.0, k = v.substringBefore('@').toDoubleOrNull()?.coerceIn(.1, 20.0) ?: 1.0, ref = v.substringAfter('@').toIntOrNull() ?: -1)
+        else Phase(p, v.toDoubleOrNull() ?: 4.0) }.let { l -> l.map { if (it.tied && (it.ref !in l.indices || l[it.ref].tied || it.ref == l.indexOf(it))) it.copy(ref = -1) else it } }
+    private fun grow(s: String): Grow? {
+        if (';' !in s) return null
+        var g = Grow()
+        s.substringAfter(';').split(';').forEach { t0 -> val t = t0.trim(); val r = t.drop(1); val v = r.toDoubleOrNull()
+            when (t.firstOrNull()) {
+                'g' -> g = g.copy(what = if (r == "a") Grow.WHOLE else r.toIntOrNull() ?: Grow.NONE); 's' -> if (v != null) g = g.copy(step = v.coerceIn(-60.0, 60.0))
+                'n' -> if (v != null) g = g.copy(every = v.toInt().coerceIn(1, 50)); 'm' -> if (v != null) g = g.copy(limit = v.coerceIn(0.0, 600.0))
+                'c' -> if (v != null) g = g.copy(rounds = v.toInt().coerceIn(0, 500)); 'l' -> g = g.copy(ladder = true)
+            } }
+        return g
+    }
+    fun code(l: List<Phase>, g: Grow? = null) = l.joinToString(",") { if (it.tied) "${it.ph.code}${fmtNum(it.k)}@${it.ref}" else "${it.ph.code}${fmtNum(it.secs)}" } +
+        (g?.takeIf { it.on || it.rounds > 0 }?.let { (if (it.on) ";g${if (it.what == Grow.WHOLE) "a" else it.what};s${fmtNum(it.step)};n${it.every}" + (if (it.limit > 0) ";m${fmtNum(it.limit)}" else "") + (if (it.ladder) ";l" else "") else "") +
+            (if (it.rounds > 0) ";c${it.rounds}" else "") } ?: "")
+    /** A number for the pattern's text: a dot, no trailing zeros. */
+    private fun fmtNum(v: Double): String { val r = Math.round(v * 100) / 100.0; return if (r % 1.0 == 0.0) r.toLong().toString() else r.toString() }
     fun parse(s: String) = pat(s)
+    fun parseGrow(s: String) = grow(s)
 
     val builtin: List<Practice> = listOf(
         // ---------- air ----------
@@ -95,7 +197,7 @@ object Practices {
         Practice("exhale", "Длинный выдох", "Long exhale", Kind.BREATH, Element.AIR,
             "Выдох вдвое длиннее вдоха, и он понемногу растёт. Тело понимает это как «опасности нет».",
             "The out-breath twice as long as the in-breath, growing a little longer. The body reads it as «no danger here».",
-            5, pat("i4,o8"), ramp = .5, sleep = true),
+            5, pat("i4,o8"), grow = Grow(1, .5, 4, 16.0), sleep = true),
         Practice("triangle", "Треугольник", "Triangle breathing", Kind.BREATH, Element.AIR,
             "Вдох, задержка, выдох – по четыре. Проще квадрата, хорошо для начала.",
             "In, hold, out – four each. Simpler than the box, a good start.",
@@ -109,6 +211,14 @@ object Practices {
             "Бхрамари: вдох носом, а выдох – с тихим «ммм», как шмель. Вибрация успокаивает голову изнутри.",
             "Bhramari: breathe in through the nose, and out with a soft «mmm», like a bumblebee. The hum calms the head from within.",
             3, listOf(Phase(Ph.IN, 4.0), Phase(Ph.OUT, 7.0, "ммм…", "mmm…"))),
+        Practice("ratio", "Один к двум, всё глубже", "One to two, ever deeper", Kind.BREATH, Element.AIR,
+            "Выдох всегда вдвое длиннее вдоха, а сам круг понемногу растёт: от 3 и 6 секунд до 6 и 12. Дыхание замедляется само, без усилия.",
+            "The out-breath is always twice the in-breath, and the round itself slowly grows: from 3 and 6 seconds to 6 and 12. The breath slows down by itself, without effort.",
+            8, pat("i3,o2@0"), grow = Grow(Grow.WHOLE, .5, 3, 6.0)),
+        Practice("ladder", "Лестница", "The ladder", Kind.BREATH, Element.AIR,
+            "Квадрат, который растёт: каждые два круга стороны на секунду длиннее, от четырёх до восьми, – и так же обратно вниз.",
+            "A box that grows: every two rounds each side is a second longer, from four to eight – and back down the same way.",
+            7, pat("i4,h1@0,o1@0,e1@0"), grow = Grow(0, 1.0, 2, 8.0, ladder = true)),
         // ---------- deep ----------
         Practice("wimhof", "Метод Вима Хофа", "Wim Hof breathing", Kind.WIMHOF, Element.DEEP,
             "Тридцать глубоких вдохов волной, потом выдох и задержка сколько комфортно, потом вдох и пятнадцать секунд под водой. Три раунда. Только сидя или лёжа – никогда в воде и за рулём.",
@@ -118,6 +228,7 @@ object Practices {
             "Два раунда по двадцать вдохов – чтобы привыкнуть. Та же осторожность: сидя или лёжа.",
             "Two rounds of twenty breaths – to get used to it. The same care: sitting or lying down.",
             6, rounds = 2, breaths = 20, level = "cus", hold = 30),
+        table("co2", 90), table("o2", 90),
         Practice("bellows", "Бодрое дыхание", "Bellows breath", Kind.BREATH, Element.DEEP,
             "Быстрые ровные вдохи и выдохи носом, по секунде, а потом спокойная пауза. Вместо кофе. Если закружится голова – дышите обычно.",
             "Quick even breaths in and out through the nose, a second each, then a calm pause. Instead of coffee. If you feel dizzy, breathe normally.",
@@ -265,6 +376,24 @@ object Practices {
             Step("Три звука. Два запаха. Один вкус.", "Three sounds. Two smells. One taste.", 30),
             Step("Стопы на полу. Вы здесь. Как сейчас?", "Feet on the floor. You're here. How is it now?", 15)))
 
+    /**
+     * The apnea tables, eight rounds of rest and a hold, set from the user's longest hold [max]: CO₂ keeps the hold at half of it
+     * and shortens the rest from two minutes to fifteen seconds; O₂ keeps two minutes of rest and lets the hold grow to four fifths.
+     */
+    fun table(id: String, max: Int): Practice {
+        fun r5(v: Double) = (Math.round(v / 5) * 5).coerceAtLeast(10).toDouble()
+        return if (id == "co2") Practice("co2", "Таблица CO₂", "CO₂ table", Kind.BREATH, Element.DEEP,
+            "Восемь задержек одной длины – половина вашей самой долгой, – а отдых между ними всё короче: от двух минут до пятнадцати секунд. Учит спокойно терпеть желание вдохнуть. Только сидя или лёжа, никогда в воде.",
+            "Eight holds of the same length – half your longest – and ever shorter rest between them: from two minutes down to fifteen seconds. It teaches you to sit calmly with the wish to breathe. Only sitting or lying down, never in water.",
+            15, listOf(Phase(Ph.FREE, 117.0), Phase(Ph.IN, 3.0, "полный вдох", "a full breath"), Phase(Ph.HOLD, r5(max * .5))), grow = Grow(0, -15.0, 1, 12.0, rounds = 8))
+        else { val a = r5(max * .4); val b = r5(max * .8)
+            Practice("o2", "Таблица O₂", "O₂ table", Kind.BREATH, Element.DEEP,
+                "Восемь задержек, каждая дольше прошлой – до четырёх пятых вашей самой долгой, – и по две минуты спокойного дыхания между ними. Учит тело обходиться меньшим кислородом. Только сидя или лёжа, никогда в воде.",
+                "Eight holds, each longer than the last – up to four fifths of your longest – with two minutes of easy breathing between them. It teaches the body to do with less oxygen. Only sitting or lying down, never in water.",
+                20, listOf(Phase(Ph.FREE, 117.0), Phase(Ph.IN, 3.0, "полный вдох", "a full breath"), Phase(Ph.HOLD, a)),
+                grow = Grow(2, kotlin.math.ceil((b - a) / 7), 1, b, rounds = 8)) }
+    }
+
     /** The bell's three breaths. */
     val BELL = Practice("bell", "Колокольчик", "The bell", Kind.BREATH, Element.LIGHT,
         "Остановиться и сделать три вдоха.", "Stop and take three breaths.", 1, pat("i4,o6"))
@@ -285,9 +414,21 @@ fun OwnPractice.toPractice(): Practice {
     val k = Kind.of(kind)
     return Practice("u$id", name, name, k, Element.of(el), about, about, minutes.coerceAtLeast(1),
         pattern = if (k == Kind.BREATH) Practices.parse(pattern).ifEmpty { Practices.parse("i4,o6") } else emptyList(),
-        ramp = ramp,
+        grow = if (k == Kind.BREATH) ownGrow() else null,
         steps = if (k == Kind.GUIDED) steps.lines().mapNotNull { l -> val t = l.trim(); if (t.isEmpty()) null
             else { val secs = t.substringBefore('|').trim().toIntOrNull(); if (secs != null && '|' in t) Step(t.substringAfter('|').trim(), t.substringAfter('|').trim(), secs.coerceIn(5, 3600))
                 else Step(t, t, 60) } } else emptyList(),
         rounds = rounds.coerceIn(1, 6), breaths = breaths.coerceIn(10, 60), bell = bell, deck = deck, own = true, level = if (k == Kind.WIMHOF) "cus" else "", hold = hold.coerceIn(15, 300))
+}
+
+/**
+ * An own practice's growth. Before growth was set by rounds, «the out-breath slowly grows» added half a second
+ * a minute, up to double: the same now as the out-breath growing by half a second about every minute.
+ */
+fun OwnPractice.ownGrow(): Grow? {
+    Practices.parseGrow(pattern)?.let { return it }
+    if (ramp <= 0) return null
+    val l = Practices.parse(pattern); val o = l.indexOfFirst { it.ph == Ph.OUT && !it.tied }; if (o < 0) return null
+    val cyc = l.sumOf { if (it.tied) 0.0 else it.secs }.coerceAtLeast(1.0)
+    return Grow(o, ramp, Math.round(60 / cyc).toInt().coerceAtLeast(1), l[o].secs * 2)
 }

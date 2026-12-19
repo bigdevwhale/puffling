@@ -26,7 +26,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.cos
-import kotlin.math.min
 
 /** What a session is to play: the practice and its options. */
 data class Plan(
@@ -53,6 +52,8 @@ object Player {
     // breath
     var phase by mutableStateOf<Phase?>(null); private set
     var phaseLeft by mutableFloatStateOf(0f); private set
+    /** The whole of the current phase, seconds (it changes as the pattern grows). */
+    var phaseLen by mutableFloatStateOf(0f); private set
     /** How full the lungs are, 0..1: what the pet's body follows. */
     var lungs by mutableFloatStateOf(0f); private set
     var cycles by mutableIntStateOf(0); private set
@@ -92,7 +93,11 @@ object Player {
         phase = null; phaseLeft = 0f; lungs = 0f; cycles = 0; cycleStart = 0f; phaseIdx = -1; phaseStart = 0f
         holds.clear(); wh = if (pl.p.kind == Kind.WIMHOF) WimHofEngine(pl.level ?: WimHofLevel.BEGINNER, pl.rounds, pl.inhale, pl.exhale) else null
         step = 0; stepT = 0f; notes.clear(); said = 0; card = 0; noted.clear(); notedN = 0; lastBell = 0; targetRung = false
-        Synth.warm(); if (pl.cues && pl.p.kind == Kind.BREATH) Thread { pl.p.pattern.forEach { runCatching { Synth.breath(it.ph != Ph.OUT, it.secs) } } }.start()
+        lens = if (pl.p.kind == Kind.BREATH) pl.p.lens(0) else emptyList(); cut = null; warned = false
+        Synth.warm(); if (pl.cues && pl.p.kind == Kind.BREATH) Thread {
+            // every breath sound the session will need, made before it is
+            pl.p.scheduleFor(pl.minutes).take(if (pl.cycles > 0) pl.cycles else 2000).flatMap { l -> pl.p.pattern.indices.filter { pl.p.pattern[it].ph.breathes }.map { pl.p.pattern[it].ph to l[it] } }.distinct()
+                .forEach { (ph, secs) -> runCatching { Synth.breath(ph != Ph.OUT, secs) } } }.start()
         amb = Ambience(pl.sound).apply { volume = pl.volume * .55f; start() }
         if (pl.belly) BreathSensor.start(ctx)
         val k = pl.p.kind
@@ -136,25 +141,39 @@ object Player {
         }
     }
 
+    /** The phases' seconds in this round: the pattern grows from round to round. */
+    var lens by mutableStateOf<List<Double>>(emptyList()); private set
+    /** A hold let go early: the phase ends now, at this length. */
+    private var cut: Float? = null
+    /** The rest before a hold has said «get ready». */
+    private var warned = false
+    /** Seconds before a hold that the rest says «get ready». */
+    const val WARN = 10f
+
     private fun breathTick(pl: Plan) {
         val pat = pl.p.pattern; if (pat.isEmpty()) return
-        fun len(i: Int): Float {
-            val ph = pat[i]
-            val extra = if (ph.ph == Ph.OUT && pl.p.ramp > 0) min(ph.secs, pl.p.ramp * (t / 60.0)) else 0.0
-            return (ph.secs + extra).toFloat()
-        }
+        fun len(i: Int): Float = if (i == phaseIdx && cut != null) cut!! else lens.getOrElse(i) { pat[i].secs }.toFloat()
         if (phaseIdx < 0) { phaseIdx = 0; phaseStart = 0f; curLen = len(0); enter(pl, pat[0]) }
         while (t - phaseStart >= len(phaseIdx)) {
-            phaseStart += len(phaseIdx)
+            val was = len(phaseIdx)
+            phaseStart += was
+            // a long hold held through counts as a hold: the pet dives, the pufferfish is glad
+            if ((pat[phaseIdx].ph == Ph.HOLD || pat[phaseIdx].ph == Ph.EMPTY) && was >= HOLD_COUNTS) holds += was.toInt()
+            cut = null; warned = false
             phaseIdx++
             if (phaseIdx >= pat.size) {
                 phaseIdx = 0; cycles++
                 if (if (pl.cycles > 0) cycles >= pl.cycles else t >= pl.minutes * 60f) { finish(true); return }
+                lens = pl.p.lens(cycles)
             }
             curLen = len(phaseIdx); enter(pl, pat[phaseIdx])
         }
         val ph = pat[phaseIdx]; val l = len(phaseIdx); val f = ((t - phaseStart) / l).coerceIn(0f, 1f)
         phaseLeft = l - (t - phaseStart)
+        phaseLen = l
+        // the rest is nearly over: a soft bell and a word, so the hold does not come as a surprise
+        if (ph.ph == Ph.FREE && !warned && phaseLeft <= WARN && l > WARN * 2 && holdAhead() != null) {
+            warned = true; if (pl.cues) Synth.ring("chime", pl.volume * .6f); if (pl.haptics) buzz(40) }
         val ease = .5f - .5f * cos(PI.toFloat() * f)
         val topNext = pat.getOrNull(phaseIdx + 1)?.ph == Ph.TOP
         lungs = when (ph.ph) {
@@ -163,17 +182,40 @@ object Player {
             Ph.HOLD -> 1f
             Ph.OUT -> 1f - ease
             Ph.EMPTY -> 0f
+            // rest: easy breathing at its own pace, around half full, settling out before the breath in
+            Ph.FREE -> { val el = t - phaseStart; (.3f - .2f * cos(2 * PI.toFloat() * el / 5f)) * (if (phaseLeft < 1.5f) (phaseLeft / 1.5f).coerceIn(0f, 1f) else 1f) }
         }
     }
 
+    /** The hold that comes after this rest, in this round: its index, or null. */
+    fun holdAhead(): Int? {
+        val pat = plan?.p?.pattern ?: return null
+        for (i in phaseIdx + 1 until pat.size) when (pat[i].ph) { Ph.HOLD, Ph.EMPTY -> return i; Ph.FREE -> return null; else -> {} }
+        return null
+    }
+    /** Seconds the hold ahead will last. */
+    fun holdAheadLen(): Float = holdAhead()?.let { lens.getOrElse(it) { 0.0 }.toFloat() } ?: 0f
+    /** Whether the rest has said «get ready». */
+    val ready get() = warned
+
+    /** «Breathe in» during a hold: it ends now and is counted as held; the round goes on. */
+    fun breatheNow() {
+        val pl = plan ?: return; val ph = phase ?: return
+        if (done || paused || pl.p.kind != Kind.BREATH || (ph.ph != Ph.HOLD && ph.ph != Ph.EMPTY)) return
+        cut = (t - phaseStart).coerceAtLeast(.1f)
+    }
+
     private var curLen = 4f
+    /** Holds this long or longer are kept with the session, as Wim Hof's are. */
+    const val HOLD_COUNTS = 30f
     private fun enter(pl: Plan, ph: Phase) {
         phase = ph
         if (pl.cues) when (ph.ph) {
             Ph.IN, Ph.TOP, Ph.OUT -> Synth.play(Synth.breath(ph.ph != Ph.OUT, curLen.toDouble()), pl.volume)
+            Ph.FREE -> Synth.ring("chime", pl.volume * .4f)
             else -> Synth.play(Synth.cue('h'), pl.volume * .5f)
         }
-        if (pl.haptics) buzz(if (ph.ph == Ph.HOLD || ph.ph == Ph.EMPTY) 12 else 25)
+        if (pl.haptics) buzz(if (ph.ph == Ph.HOLD || ph.ph == Ph.EMPTY || ph.ph == Ph.FREE) 12 else 25)
     }
 
     private fun wimTick(pl: Plan, dt: Float) {

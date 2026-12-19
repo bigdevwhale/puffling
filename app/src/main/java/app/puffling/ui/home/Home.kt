@@ -195,8 +195,13 @@ private fun NowTile(d: Data, nav: Nav, modifier: Modifier) {
     val col = Color(if (courseDay) co!!.color else p.el.color)
     Column(modifier.height(132.dp).clip(RoundedCornerShape(20.dp)).background(Brush.verticalGradient(listOf(col.copy(alpha = .22f), col.copy(alpha = .08f))))
         .clickable { nav.push(Screen.Begin(p.id, if (courseDay) "${co!!.id}:${d.s.courseDay}" else "")) }.padding(14.dp)) {
-        Text(if (courseDay) tr("ДЕНЬ ${d.s.courseDay + 1} КУРСА", "COURSE DAY ${d.s.courseDay + 1}") else tr("СЕЙЧАС", "RIGHT NOW"), style = T.sec.copy(color = col))
-        Text(p.name, style = T.h3, modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.Top) {
+            Column(Modifier.weight(1f)) {
+                Text(if (courseDay) tr("ДЕНЬ ${d.s.courseDay + 1} КУРСА", "COURSE DAY ${d.s.courseDay + 1}") else tr("СЕЙЧАС", "RIGHT NOW"), style = T.sec.copy(color = col))
+                Text(p.name, style = T.h3, modifier = Modifier.padding(top = 4.dp), maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            app.puffling.ui.practice.Emblem(p, 44.dp, Modifier.padding(start = 6.dp), tile = false)
+        }
         Spacer(Modifier.weight(1f))
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(lengthOf(p), style = T.small, modifier = Modifier.weight(1f))

@@ -392,6 +392,7 @@ fun AffirmationsPage(d: Data, nav: Nav) {
     var edit by remember { mutableStateOf<OwnAff?>(null) }
     var theme by remember { mutableStateOf("own") }
     Page(tr("Мои слова", "My words"), { nav.pop() }) {
+        app.puffling.ui.practice.SpotHeader("bottle", Color(app.puffling.domain.Element.HEART.color), Modifier.padding(bottom = 12.dp))
         app.puffling.ui.components.Hint("words", d.s.seen, app.puffling.ui.components.Icons.HEART, tr("Мои слова", "My words"), tr("Сердечко – в любимые. Свои и любимые фразы попадают в аффирмации дня и на главную.", "The heart keeps a phrase. Your own and favourite ones go into the daily affirmations and onto the home screen."), Modifier.padding(bottom = 10.dp))
         Text(tr("Напишите то, что хотите слышать от себя. Лучше в настоящем времени и без «не»: «я справляюсь», а не «я не боюсь».",
             "Write what you want to hear from yourself. Present tense and without «not» works best: «I am coping», not «I am not afraid»."), style = T.small)

@@ -56,12 +56,13 @@ class RenderScreens {
         runBlocking { DemoSeed.seedIfEmpty(c); c.loadOwn() }
         val pets = runBlocking { c.dao.petList() }
         val last = runBlocking { c.dao.sessionList().first { it.practice == "gratitude" } }
+        val grown = runBlocking { c.dao.insert(app.puffling.data.OwnPractice(name = "Выдох вдвое", kind = "b", el = "air", pattern = "i4,h7,o2@0;g0;s0.5;n2;m8;c20", created = 1)).also { c.loadOwn() } }
         val shots = listOf(
             "1-home" to (0 to null), "2-library" to (1 to null), "3-pets" to (2 to null), "4-stats" to (3 to null),
             "5-pet" to (2 to "pet:${pets.first().id}"), "6-session" to (3 to "session:${last.id}"), "7-begin-box" to (1 to "begin:box"), "7b-begin-wimhof" to (1 to "begin:wimhof"),
             "8-shop" to (0 to "shop"), "9-settings" to (0 to "settings"), "10-aquarium" to (1 to "aquarium"), "11-affirmations" to (1 to "affirmations"),
-            "12-course" to (1 to "course:calm"), "13-bolt" to (1 to "bolt"), "15-quick" to (0 to "quick"), "16-own" to (1 to "own:b"),
-            "17-share-sheet" to (0 to "share:WEEK"),
+            "12-course" to (1 to "course:calm"), "13-bolt" to (1 to "bolt"), "15-quick" to (0 to "quick"), "16-own" to (1 to "own:b"), "16c-own-new-bottom" to (1 to "own:b"),
+            "17-share-sheet" to (0 to "share:WEEK"), "7c-begin-co2" to (1 to "begin:co2"), "7d-begin-ladder" to (1 to "begin:ladder"), "16b-own-grow" to (1 to "ownid:$grown"),
         )
         var i by mutableIntStateOf(-1)
         rule.mainClock.autoAdvance = false
@@ -90,6 +91,7 @@ class RenderScreens {
         }
         rule.runOnUiThread { i = 300 }
         play("box", "20-play-box")
+        play("co2", "20b-play-co2-rest") { Player.paused = false }
         play("wimhof", "21-play-wimhof") { Player.wh?.tick(12.0) }
         play("wimhof", "22-play-hold") { Player.wh?.tick(200.0); Player.wh?.tick(70.0) }
         play("candle", "23-play-candle")

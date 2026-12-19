@@ -50,6 +50,7 @@ data class Settings(
     val bottleWait: Int = 21,                    // average days before a bottle washes back
     val whLevel: String = "beg",                // the Wim Hof level last chosen
     val whIn: Double = 2.0, val whOut: Double = 1.5, // the tempo of one power breath
+    val maxHold: Int = 0,                            // the apnea tables: the longest hold the user set, seconds; 0 not yet
 ) {
     fun json(): JSONObject = JSONObject().apply {
         fun arr(c: Collection<Any>) = JSONArray(c.toList())
@@ -59,7 +60,7 @@ data class Settings(
         put("bells", bells); put("bellsPerDay", bellsPerDay); put("bellFrom", bellFrom); put("bellTo", bellTo); put("bellDays", arr(bellDays))
         put("cues", cues); put("haptics", haptics); put("sound", sound); put("volume", volume.toDouble()); put("bellKind", bellKind); put("askFeel", askFeel)
         put("course", course); put("courseDay", courseDay); put("courseLast", courseLast); put("favs", arr(favs)); put("finds", arr(finds)); put("cardBg", cardBg)
-        put("goals", arr(goals)); put("belly", belly); put("bottleWait", bottleWait); put("whLevel", whLevel); put("whIn", whIn); put("whOut", whOut); put("voice", voice)
+        put("goals", arr(goals)); put("belly", belly); put("bottleWait", bottleWait); put("whLevel", whLevel); put("whIn", whIn); put("whOut", whOut); put("voice", voice); put("maxHold", maxHold)
     }
 
     companion object {
@@ -76,7 +77,7 @@ data class Settings(
                 cues = j.optBoolean("cues", true), haptics = j.optBoolean("haptics", true), sound = j.optString("sound", d.sound), volume = j.optDouble("volume", .6).toFloat(),
                 bellKind = j.optString("bellKind", d.bellKind), askFeel = j.optBoolean("askFeel", true), course = j.optString("course"), courseDay = j.optInt("courseDay"),
                 courseLast = j.optLong("courseLast"), favs = set("favs"), finds = set("finds"), cardBg = j.optInt("cardBg"), goals = set("goals"), belly = j.optBoolean("belly"),
-                bottleWait = j.optInt("bottleWait", d.bottleWait), whLevel = j.optString("whLevel", d.whLevel), whIn = j.optDouble("whIn", d.whIn), whOut = j.optDouble("whOut", d.whOut), voice = j.optBoolean("voice", true))
+                bottleWait = j.optInt("bottleWait", d.bottleWait), whLevel = j.optString("whLevel", d.whLevel), whIn = j.optDouble("whIn", d.whIn), whOut = j.optDouble("whOut", d.whOut), voice = j.optBoolean("voice", true), maxHold = j.optInt("maxHold", 0))
         }
     }
 }

@@ -15,14 +15,14 @@ A puffin chick lives in a little tea house on a sea cliff. When you breathe, it 
 
 ## What's inside
 
-- **Breathing with a pet.** The pet itself sets the pace, filling out as you breathe in and settling as you breathe out. A soft whoosh of each breath and a light tap at every turn let you breathe with your eyes closed. Eight techniques: box, 4-7-8, coherent, the physiological sigh, the long exhale, alternate nostril and more.
+- **Breathing with a pet.** The pet itself sets the pace, filling out as you breathe in and settling as you breathe out. A soft whoosh of each breath and a light tap at every turn let you breathe with your eyes closed. Box, 4-7-8, coherent, the physiological sigh, the long exhale, alternate nostril, a ladder that grows and back, and the CO₂ and O₂ tables set from your longest hold.
 - **Wim Hof.** Four levels with hold targets, and your own pace. While you hold, the pet dives – half a metre a second – and everything it sees down there goes into the aquarium.
 - **Stillness, body, attention.** Silent sitting with bells, a body scan, walking meditation, 5-4-3-2-1 grounding, a cup of tea, candle gazing, noting.
 - **The bell.** A few times a day, at a random moment, a bell rings softly: stop for three breaths. It stays quiet during calls and in silent mode.
 - **Affirmations aloud.** 120 phrases in eight themes, plus your own. The phone listens as you say them, and each one sails off in a bottle and washes back a few weeks later.
 - **A diary of feelings.** Six families of feelings with exact words in each, how strong, what it was about, a few lines. The entries add up to a mood map of the week or month.
 - **«Rough sea».** One button for a hard moment: three sighs of relief and grounding.
-- **Your own practices.** Breathing to your own count, silence with your own bells, steps in your own words, your own affirmation deck, your own Wim Hof rounds.
+- **Your own practices.** Breathing to your own count – in seconds or tied to another phase («out = 2 × in»), with one phase or the whole round growing by a step every few rounds, up to a limit or up and back down, starting from templates – silence with your own bells, steps in your own words, your own affirmation deck, your own Wim Hof rounds.
 - **23 pets,** each with an ability: the sloth loves slow breathing, the pufferfish long holds, the owl evening practice, the chameleon the diary. Eggs turn up from the way you practise.
 - **Six courses:** A week of breathing, When anxious, A week of sleep, Wim Hof in three weeks, Ten days of silence and A warm week.
 - **A summary.** How much you practised and what helps you in particular – from how it felt before and after. Plus holds, the control-pause test, breaths a minute with the phone on your belly, and the time of day.

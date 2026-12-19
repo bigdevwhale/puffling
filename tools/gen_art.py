@@ -20,6 +20,12 @@ STYLE = (
     "Style: detailed 16-bit pixel art like a modern cozy indie game, crisp pixels, clean dark outline, "
     "3-4 tone shading ramps, soft calm pastel-warm palette, cute, big gentle eyes."
 )
+# for things and places: no faces – only living creatures have eyes
+STYLE_OBJ = (
+    "Style: detailed 16-bit pixel art like a modern cozy indie game, crisp pixels, clean dark outline, "
+    "3-4 tone shading ramps, soft calm pastel-warm palette. Objects, plants, the moon, the sun, clouds, cups, hearts and other "
+    "things have NO faces, NO eyes and NO mouths: only living animals may have eyes."
+)
 GRID = (
     "Layout: 3 columns x 2 rows of equal square cells on a flat solid pure magenta (#FF00FF) background. "
     "One creature per cell, centered, with clear margin; nothing touches the cell borders. No text, no grid lines, "
@@ -94,6 +100,112 @@ The same character and palette in every cell, facing three-quarters right."""
 
 
 OTHER = {
+    'prac1': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a sheet of 16 small illustrated emblems for breathing practices in a cozy meditation app, each a little self-contained scene or object, like collectible badges.
+""" + STYLE_OBJ + """
+Layout: 4 columns x 4 rows of equal square cells on a flat solid pure magenta (#FF00FF) background. One emblem per cell, centered, filling about 70% of its cell, with clear margin; nothing touches the cell borders. No text, no letters, no numbers, no grid lines. Never use magenta or hot pink in the emblems.
+In order (left to right, top to bottom):
+1 a square wooden frame with four small glowing dots at the corners and a soft breeze curl inside (box breathing),
+2 two smooth river stones balanced with a calm sine wave of light passing through them (coherent breathing),
+3 a plain crescent moon (no face) resting on a small cloud pillow with three stars (4-7-8 breathing for sleep),
+4 a small paper kite sighing out a long soft ribbon of air (a sigh of relief),
+5 a long gentle ocean wave curling out to the right, longer than it is tall (long exhale),
+6 a triangle of three bamboo sticks with a tiny leaf on top (triangle breathing),
+7 a lotus flower with two curls of air, one blue on the left, one orange on the right (alternate nostril),
+8 a fluffy round bumblebee humming among small sound ripples (humming breath),
+9 two small hourglasses side by side, the right one exactly twice as tall as the left (one to two),
+10 a small stone staircase going up and back down with glowing steps (the ladder),
+11 a snowy mountain peak over a cold blue lake with ice crystals (Wim Hof),
+12 a small calm iceberg in a gentle sea at sunrise (Wim Hof, gently),
+13 a little blacksmith bellows puffing a warm orange spark (bellows breath),
+14 a diving mask with a few rising bubbles and a dotted line downwards (CO2 apnea table),
+15 a deep blue water drop with a tiny glowing sea star inside (O2 apnea table),
+16 a round zafu cushion under a small hanging bronze bell (silent sitting).""",
+    'prac2': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a sheet of 16 small illustrated emblems for mindfulness practices in a cozy meditation app, each a little self-contained scene or object, like collectible badges.
+""" + STYLE_OBJ + """
+Layout: 4 columns x 4 rows of equal square cells on a flat solid pure magenta (#FF00FF) background. One emblem per cell, centered, filling about 70% of its cell, with clear margin; nothing touches the cell borders. No text, no letters, no numbers, no grid lines. Never use magenta or hot pink in the emblems.
+In order (left to right, top to bottom):
+1 a string of ten small wooden prayer beads in a loose circle (counting breaths),
+2 a patch of open blue sky with a few passing soft clouds inside a round window (mind like the sky),
+3 a soft glowing outline of a resting figure lying down with warm light flowing along it, no face (body scan),
+4 a few footprints on a mossy forest path with a fallen leaf (walking meditation),
+5 an open hand with five fingers and a small sprouting seedling in the palm (grounding 5-4-3-2-1),
+6 a plain steaming clay cup of green tea (no face) on a small wooden board (a cup of tea),
+7 a little notebook with three tiny drawn hearts and a pencil (three good things),
+8 a plain warm glowing heart (no face) held by two small hands made of light (loving-kindness),
+9 a rolled paper scroll tied with a red ribbon and a small sparkle (affirmations),
+10 a single lit candle with a tall calm flame and a soft halo (candle gazing),
+11 three small floating labelled-looking tags without letters, in soft blue, green and violet (noting),
+12 a seashell held up like an ear with soft sound ripples (listening to sounds),
+13 a small lighthouse on a rock in a stormy sea with a beam of warm light (rough sea SOS),
+14 a small bronze temple bell with a red tassel and three soft ring lines (the bell),
+15 a brass stopwatch with a small air bubble rising from it (breath-hold test),
+16 a feather quill writing a swirl of wind on parchment (your own practice).""",
+    'courses': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a sheet of 6 wide illustrated banners for courses in a cozy meditation app about a puffin chick living in a tea house on a sea cliff.
+""" + STYLE_OBJ + """
+Landscape cells. Layout: 2 columns x 3 rows of equal landscape 3:2 cells, each cell a full-bleed scene edge to edge, separated by thin flat solid pure magenta (#FF00FF) gutters. No text, no letters, no people. Leave the left third of each scene calm and simple (text will be laid over it).
+In order (left to right, top to bottom):
+1 a week of breathing: a sunny sea cliff with a tiny tea house, a kite in the sky and soft wind lines, morning light,
+2 when anxious: a calm harbour after a storm, the last clouds parting and a lighthouse glowing, teal and soft gold,
+3 a week of sleep: a night sea under a big crescent moon with stars, a sleeping tea house window glowing warm, deep indigo,
+4 Wim Hof in three weeks: snowy mountains over an icy blue lake at sunrise, a small steaming hot spring in front,
+5 ten days of silence: a misty pine forest with a still mountain lake and a single stone lantern, pale lavender and grey,
+6 a warm week: a sunset meadow with paper lanterns on a string and a few fireflies, warm pink and orange.""",
+    'spots': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a sheet of 8 small spot illustrations for a cozy meditation app.
+""" + STYLE_OBJ + """
+Layout: 4 columns x 2 rows of equal square cells on a flat solid pure magenta (#FF00FF) background. One object per cell, centered, filling about 70% of its cell, with clear margin; no text, no letters, no grid lines. Never use magenta or hot pink in them.
+In order (left to right, top to bottom):
+1 a glass message bottle with a rolled note floating on a small gentle wave,
+2 a brass stopwatch on a smooth beach stone with one rising air bubble,
+3 an open leather diary with a feather pen and a pressed flower,
+4 a winding path of stepping stones with three small cloth flags going into the distance,
+5 a little bronze bell on a red cord with soft ring lines,
+6 a big spiral seashell with a little tide pool and a starfish,
+7 a nest with a speckled egg and a tiny feather,
+8 a brass compass with a soft glowing needle.""",
+    'bg_air': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: dusk over the sea seen from a high grassy cliff, soft pink and blue clouds, a few distant seabirds as tiny dots, gentle wind lines.""",
+    'bg_deep': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: deep underwater, soft beams of light from the surface above, a few bubbles, kelp silhouettes at the edges, deep teal to navy.""",
+    'bg_still': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: a still mountain lake at night under a full moon, the moon reflected in the water, misty pines at the edges, indigo and lavender.""",
+    'bg_earth': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: a quiet mossy forest clearing at dawn, ferns and soft mist, warm green and brown, light falling through the trees.""",
+    'bg_heart': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: a warm evening garden with paper lanterns glowing on a string, soft bokeh fireflies, dusky rose and amber.""",
+    'bg_light': """Use your image generation tool to create ONE image. Do nothing else (no file copying).
+
+Image: a calm background scene for the breathing screen of a cozy meditation app, portrait 9:16, full-bleed, no frame.
+""" + STYLE_OBJ + """
+Keep it quiet and dim, low contrast, mostly dark tones, with a large empty calm area in the middle (a pet character will be drawn over it) and a darker bottom quarter (white text goes there). No characters, no animals, no people, no text.
+Scene: a night sky full of stars with a soft aurora over a calm sea, a faint warm glow on the horizon, deep blue and violet.""",
     "eggs": """Use your image generation tool to create ONE image. Do nothing else (no file copying).
 
 Image: a sprite sheet of 20 pet eggs for a cozy meditation app.

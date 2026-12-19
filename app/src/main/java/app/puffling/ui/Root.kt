@@ -88,7 +88,7 @@ sealed class Screen {
     data class PetInfo(val id: Long) : Screen()
     data object Shop : Screen()
     data class Settings(val tab: Int = 0) : Screen()
-    data class OwnEdit(val id: Long, val kind: String = "b") : Screen()
+    data class OwnEdit(val id: Long, val kind: String = "b", val from: String = "") : Screen()
     data object Affirmations : Screen()
     data class Course(val id: String) : Screen()
     data object Aquarium : Screen()
@@ -161,6 +161,7 @@ fun Root(s: Settings) {
             o.startsWith("pet:") -> nav.push(Screen.PetInfo(o.drop(4).toLong()))
             o.startsWith("session:") -> nav.push(Screen.SessionView(o.drop(8).toLong()))
             o.startsWith("own:") -> nav.push(Screen.OwnEdit(0, o.drop(4)))
+            o.startsWith("ownid:") -> nav.push(Screen.OwnEdit(o.drop(6).toLongOrNull() ?: 0))
             o.startsWith("share:") -> nav.share = ShareReq(CardKind.valueOf(o.drop(6).substringBefore(':')), o.drop(6).substringAfter(':', "0").toLong())
         }
         Start.open = null
@@ -187,7 +188,7 @@ fun Root(s: Settings) {
                 is Screen.PetInfo -> PetPage(scr.id, data, nav)
                 Screen.Shop -> ShopPage(data, nav)
                 is Screen.Settings -> SettingsPage(scr.tab, data, nav)
-                is Screen.OwnEdit -> OwnPage(scr.id, scr.kind, data, nav)
+                is Screen.OwnEdit -> OwnPage(scr.id, scr.kind, data, nav, scr.from)
                 Screen.Affirmations -> AffirmationsPage(data, nav)
                 is Screen.Course -> CoursePage(scr.id, data, nav)
                 Screen.Aquarium -> AquariumPage(data, nav)

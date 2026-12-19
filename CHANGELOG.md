@@ -6,6 +6,33 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.4.0] - 2026-12-19
+
+### Added
+- **Breathing that grows.** In your own practice a phase lasts fixed seconds or a share of another phase: «out = 2 × in» keeps the out-breath twice the in-breath, while a hold in seconds stays the same. «Growth» makes one phase or the whole round longer or shorter by a step every few rounds, up to a limit; a ladder goes back again. A practice can also end after a set number of rounds. The editor draws how the rounds will go.
+- **«Make your own from this one»** on the page of any breathing practice: its phases, growth, family and length, ready to change.
+- **Templates** to start your own breathing practice from (or to swap an older one for): plain seconds, out twice the in, a growing round, one phase growing, a ladder, the CO₂ and O₂ tables (set from your longest hold).
+- **New practices:** «One to two, ever deeper» (the round grows from 3+6 to 6+12 s), «The ladder» (a box from 4 to 8 s and back), and the apnea tables **CO₂** (the hold stays at half your longest, the rest shrinks from 2:00 to 0:15) and **O₂** (two minutes of rest, the hold grows to four fifths of your longest). The tables ask for your longest hold, can measure it on the spot, and remember it.
+- **Rest** – a new phase: breathe as you like between holds. Ten seconds before a hold the rest says «get ready» with a soft bell.
+- **«Breathe in»** during a long hold lets it go early; the round goes on and the hold counts as far as it went.
+- A growing practice shows the current round under the pet.
+- Holds of 30 s and longer in breathing practices count like Wim Hof's: the pet dives, the pufferfish is glad.
+- **More pictures.** Every practice has its own picture: in the family lists, on the practice tiles, on the start page, in the «What do you need right now?» sheet and on the home screen. Every course has a banner. The hold test and «My words» have their own pictures, and while you practise the pet sits in a quiet scene of the practice's family: a cliff at dusk, the deep sea, a moonlit lake, a forest, a lantern garden, a starry sky.
+
+### Changed
+- The breathing editor is more compact: a phase's kind and the phase it is tied to are picked from a short list, and the two holds are named «hold, full» and «hold, empty».
+- «+ Make your own» is always there in a family, even when it already has your own practices.
+- «The out-breath slowly grows» is now part of growth: older own practices with it keep growing the same way, as the out-breath growing by half a second about every minute. The long exhale practice grows by rounds too.
+- Slow breathing, a long exhale and the box are judged over the whole session, not just the first round, so the sloth, the tortoise and the seal see growing practices right.
+
+<!-- tg
+Puffling: дыхание, которое растёт
+В своих практиках фазы можно связывать («выдох = 2 × вдох») и растить: одну фазу или весь круг, до предела или лестницей вверх и обратно. Для начала есть шаблоны, а любую дыхательную практику можно взять за основу своей.
+У каждой практики и курса теперь своя картинка, а во время практики питомец сидит в тихом пейзаже своей стихии.
+Новые практики: «Один к двум, всё глубже», «Лестница», таблицы CO₂ и O₂ по вашей самой долгой задержке – её можно измерить прямо там.
+Из долгой задержки можно выйти кнопкой «Вдохнуть», а за 10 секунд до задержки приложение предупредит.
+-->
+
 ## [1.3.0] - 2026-12-08
 
 ### Added

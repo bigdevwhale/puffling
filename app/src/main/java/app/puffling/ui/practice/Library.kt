@@ -43,6 +43,7 @@ import app.puffling.domain.Affirmations
 import app.puffling.domain.Course
 import app.puffling.domain.Courses
 import app.puffling.domain.Element
+import app.puffling.domain.Grow
 import app.puffling.domain.Kind
 import app.puffling.domain.Ph
 import app.puffling.domain.Phase
@@ -57,6 +58,7 @@ import app.puffling.domain.fmt1
 import app.puffling.domain.fmtDayShort
 import app.puffling.domain.mins
 import app.puffling.domain.today
+import app.puffling.domain.toPractice
 import app.puffling.domain.tr
 import app.puffling.ui.Data
 import app.puffling.ui.Nav
@@ -80,7 +82,7 @@ import kotlinx.coroutines.launch
 
 fun kindIcon(k: Kind) = when (k) { Kind.BREATH -> Icons.WIND; Kind.WIMHOF -> Icons.DROP; Kind.SIT -> Icons.LOTUS; Kind.GUIDED -> Icons.LEAF; Kind.AFFIRM -> Icons.HEART }
 fun elIcon(e: Element) = when (e) { Element.AIR -> Icons.WIND; Element.DEEP -> Icons.DROP; Element.STILL -> Icons.LOTUS; Element.EARTH -> Icons.LEAF; Element.HEART -> Icons.HEART; Element.LIGHT -> Icons.SUN }
-fun lengthOf(p: Practice) = when (p.kind) { Kind.GUIDED -> mins(p.guidedSecs); Kind.WIMHOF -> count(p.rounds, "раунд", "раунда", "раундов", "round", "rounds"); Kind.AFFIRM -> tr("5 фраз", "5 phrases"); else -> tr("${p.minutes} мин", "${p.minutes} min") }
+fun lengthOf(p: Practice) = if (p.kind == Kind.BREATH && p.rounds0 > 0) tr("~${Math.round(p.secsFor(0) / 60)} мин", "~${Math.round(p.secsFor(0) / 60)} min") else when (p.kind) { Kind.GUIDED -> mins(p.guidedSecs); Kind.WIMHOF -> count(p.rounds, "раунд", "раунда", "раундов", "round", "rounds"); Kind.AFFIRM -> tr("5 фраз", "5 phrases"); else -> tr("${p.minutes} мин", "${p.minutes} min") }
 
 /** The family's face on the practices tab: the pet that loves it. */
 private fun familyPet(e: Element) = when (e) { Element.AIR -> "puffin"; Element.DEEP -> "puffer"; Element.STILL -> "cat"; Element.EARTH -> "heron"; Element.HEART -> "panda"; Element.LIGHT -> "moth" }
@@ -113,14 +115,15 @@ fun LibraryScreen(d: Data, nav: Nav) {
             Column(Modifier.padding(horizontal = 16.dp).padding(top = 6.dp).fillMaxWidth().card(20.dp)) {
                 list.forEachIndexed { i, p ->
                     if (i > 0) Box(Modifier.fillMaxWidth().padding(horizontal = 16.dp).height(1.dp).background(C.line))
-                    Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Begin(p.id)) }.padding(horizontal = 16.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Row(Modifier.fillMaxWidth().clickable { nav.push(Screen.Begin(p.id)) }.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Emblem(p, 48.dp); Spacer(Modifier.width(12.dp))
                         Text(p.name, style = T.body, modifier = Modifier.weight(1f))
                         Text(lengthOf(p), style = T.small)
                         Icon(Icons.NEXT, C.line, 16.dp, Modifier.padding(start = 6.dp))
                     }
                 }
             }
-            if (el == null || own.isEmpty()) Text(tr("+ Собрать свою", "+ Make your own"), style = T.smallB.copy(color = col), modifier = Modifier.padding(start = 20.dp, top = 14.dp).clickable { make = true })
+            Text(tr("+ Собрать свою", "+ Make your own"), style = T.smallB.copy(color = col), modifier = Modifier.padding(start = 20.dp, top = 14.dp).clickable { make = true })
         }
     } else Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp).padding(bottom = 24.dp)) {
         Row(Modifier.fillMaxWidth().padding(start = 4.dp, top = 6.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -148,9 +151,10 @@ fun LibraryScreen(d: Data, nav: Nav) {
             Courses.all.forEach { co -> CourseTile(co, d) { nav.push(Screen.Course(co.id)) } }
         }
         Row(Modifier.padding(top = 16.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            ToolTile(Icons.TIMER, Color(Element.DEEP.color), tr("Тест", "Test"), Modifier.weight(1f)) { nav.push(Screen.Bolt) }
-            ToolTile(Icons.FISH, C.acc, tr("Аквариум", "Aquarium"), Modifier.weight(1f)) { nav.push(Screen.Aquarium) }
-            ToolTile(Icons.HEART, Color(Element.HEART.color), tr("Мои слова", "My words"), Modifier.weight(1f)) { nav.push(Screen.Affirmations) }
+            val ctx = LocalContext.current
+            ToolTile(Icons.TIMER, Color(Element.DEEP.color), tr("Тест", "Test"), Modifier.weight(1f), Pics.spot(ctx, "stopwatch")) { nav.push(Screen.Bolt) }
+            ToolTile(Icons.FISH, C.acc, tr("Аквариум", "Aquarium"), Modifier.weight(1f), app.puffling.ui.art.Art.item(ctx, "fishbowl")) { nav.push(Screen.Aquarium) }
+            ToolTile(Icons.HEART, Color(Element.HEART.color), tr("Мои слова", "My words"), Modifier.weight(1f), Pics.spot(ctx, "bottle")) { nav.push(Screen.Affirmations) }
         }
     }
     if (make) Sheet({ make = false }) {
@@ -171,7 +175,7 @@ fun LibraryScreen(d: Data, nav: Nav) {
 fun PracticeTile(p: Practice, modifier: Modifier, onClick: () -> Unit) {
     val col = Color(p.el.color)
     Column(modifier.heightIn(min = 108.dp).fillMaxHeight().clip(RoundedCornerShape(18.dp)).background(col.copy(alpha = if (C.dark) .2f else .12f)).clickable(onClick = onClick).padding(12.dp)) {
-        Box(Modifier.size(32.dp).clip(CircleShape).background(col.copy(alpha = .22f)), contentAlignment = Alignment.Center) { Icon(kindIcon(p.kind), col, 17.dp) }
+        Emblem(p, 44.dp, tile = false)
         Spacer(Modifier.weight(1f).heightIn(min = 14.dp))
         Text(p.name, style = T.bodyB, maxLines = 2, overflow = TextOverflow.Ellipsis)
         Text(lengthOf(p), style = T.tiny)
@@ -179,19 +183,23 @@ fun PracticeTile(p: Practice, modifier: Modifier, onClick: () -> Unit) {
 }
 
 @Composable
-private fun ToolTile(icon: Icons, tint: Color, title: String, modifier: Modifier, onClick: () -> Unit) {
+private fun ToolTile(icon: Icons, tint: Color, title: String, modifier: Modifier, img: androidx.compose.ui.graphics.ImageBitmap? = null, onClick: () -> Unit) {
     Column(modifier.card(16.dp).clickable(onClick = onClick).padding(vertical = 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Icon(icon, tint, 22.dp); Text(title, style = T.tiny.copy(color = C.ink), modifier = Modifier.padding(top = 6.dp), maxLines = 1)
+        if (img != null) Pic(img, Modifier.size(52.dp)) else Icon(icon, tint, 22.dp); Text(title, style = T.tiny.copy(color = C.ink), modifier = Modifier.padding(top = 6.dp), maxLines = 1)
     }
 }
 
 @Composable
 private fun CourseTile(co: Course, d: Data, onClick: () -> Unit) {
     val on = d.s.course == co.id
-    Column(Modifier.width(150.dp).card(18.dp, if (on) Color(co.color).copy(alpha = .16f) else null).clickable(onClick = onClick).padding(12.dp)) {
-        Icon(Icons.BOOK, Color(co.color), 18.dp)
+    val img = Pics.course(LocalContext.current, co.id)
+    Column(Modifier.width(170.dp).card(18.dp, if (on) Color(co.color).copy(alpha = .16f) else null).clickable(onClick = onClick)) {
+        if (img != null) Pic(img, Modifier.fillMaxWidth().height(96.dp), androidx.compose.ui.layout.ContentScale.Crop)
+        Column(Modifier.padding(12.dp)) {
+        if (img == null) Icon(Icons.BOOK, Color(co.color), 18.dp)
         Text(co.name, style = T.bodyB, modifier = Modifier.padding(top = 6.dp), maxLines = 2, minLines = 2, overflow = TextOverflow.Ellipsis)
         Text(if (on) tr("Идёт: ${d.s.courseDay} из ${co.days.size}", "On: ${d.s.courseDay} of ${co.days.size}") else count(co.days.size, "день", "дня", "дней", "day", "days"), style = T.small.copy(color = if (on) Color(co.color) else C.mute))
+        }
     }
 }
 
@@ -208,7 +216,7 @@ fun QuickSheet(d: Data, nav: Nav) {
             val p = Practices.of(co.days[d.s.courseDay])
             Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color(co.color).copy(alpha = .15f)).clickable { nav.quick = false; nav.push(Screen.Begin(p.id, "${co.id}:${d.s.courseDay}")) }.padding(14.dp),
                 verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.BOOK, Color(co.color), 22.dp); Spacer(Modifier.width(12.dp))
+                Emblem(p, 44.dp); Spacer(Modifier.width(12.dp))
                 Column(Modifier.weight(1f)) { Text(tr("День ${d.s.courseDay + 1} курса", "Course day ${d.s.courseDay + 1}"), style = T.bodyB); Text(p.name, style = T.small) }
                 Icon(Icons.PLAY, Color(co.color), 18.dp)
             }
@@ -222,7 +230,7 @@ fun QuickSheet(d: Data, nav: Nav) {
         opts.chunked(2).forEach { row -> Row(Modifier.padding(bottom = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             row.forEach { (l, id, ic) -> val p = Practices.of(id)
                 Column(Modifier.weight(1f).card(16.dp).clickable { go(id) }.padding(14.dp)) {
-                    Icon(ic, Color(p.el.color), 22.dp); Text(l, style = T.bodyB, modifier = Modifier.padding(top = 6.dp)); Text(p.name, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
+                    Emblem(p, 40.dp); Text(l, style = T.bodyB, modifier = Modifier.padding(top = 6.dp)); Text(p.name, style = T.small, maxLines = 1, overflow = TextOverflow.Ellipsis) } }
         } }
         Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(C.card2).clickable { nav.quick = false; nav.push(Screen.Entry(0)) }.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.BOOK, C.acc, 20.dp); Spacer(Modifier.width(12.dp)); Text(tr("Записать, что чувствую", "Write down what I feel"), style = T.body, modifier = Modifier.weight(1f)) }
@@ -241,6 +249,7 @@ fun CoursePage(id: String, d: Data, nav: Nav) {
     val c = LocalContext.current.container
     val on = d.s.course == id
     Page(co.name, { nav.pop() }) {
+        Pics.course(LocalContext.current, co.id)?.let { Pic(it, Modifier.fillMaxWidth().height(170.dp).clip(RoundedCornerShape(20.dp)), androidx.compose.ui.layout.ContentScale.Crop); Spacer(Modifier.height(12.dp)) }
         app.puffling.ui.components.Hint("course", d.s.seen, app.puffling.ui.components.Icons.BOOK, tr("Курс", "A course"), tr("Одна практика в день по порядку. Пропущенный день не сгорает – курс подождёт.", "One practice a day in order. A missed day is not lost – the course waits."), Modifier.padding(bottom = 10.dp))
         Text(co.about, style = T.body)
         Text(tr("Один день – одна практика. Пропустили день – курс просто подождёт.", "One day, one practice. Missed a day – the course just waits."), style = T.small, modifier = Modifier.padding(top = 6.dp))
@@ -252,6 +261,7 @@ fun CoursePage(id: String, d: Data, nav: Nav) {
                     Box(Modifier.size(30.dp).clip(CircleShape).background(if (done) Color(co.color) else if (now) Color(co.color).copy(alpha = .2f) else C.card2), contentAlignment = Alignment.Center) {
                         if (done) Icon(Icons.CHECK, Color.White, 15.dp) else Text("${i + 1}", style = T.smallB) }
                     Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Text(p.name, style = T.bodyB); Text(lengthOf(p), style = T.small) }
+                    Emblem(p, 38.dp, Modifier.padding(end = if (now) 8.dp else 0.dp))
                     if (now) Text(if (d.s.courseLast == today()) tr("завтра", "tomorrow") else tr("сегодня", "today"), style = T.smallB.copy(color = Color(co.color)))
                 }
             }
@@ -265,24 +275,25 @@ fun CoursePage(id: String, d: Data, nav: Nav) {
 
 /** Building an own practice. */
 @Composable
-fun OwnPage(id: Long, kind0: String, d: Data, nav: Nav) {
+fun OwnPage(id: Long, kind0: String, d: Data, nav: Nav, from: String = "") {
     val c = LocalContext.current.container
     val old = d.own.firstOrNull { it.id == id }
-    var name by remember { mutableStateOf(old?.name ?: "") }
+    // a new practice made from another one: its phases, growth, family and length to start from
+    val base = if (old == null && from.isNotEmpty()) Practices.find(from)?.let { if (it.table) Practices.table(it.id, tableMax(d)) else it } else null
+    var name by remember(old?.id) { mutableStateOf(old?.name ?: base?.let { tr("${it.name}, моя", "${it.name}, mine") } ?: "") }
     val kind = Kind.of(old?.kind ?: kind0)
-    var el by remember { mutableStateOf(Element.of(old?.el ?: when (kind) { Kind.SIT -> "still"; Kind.GUIDED -> "earth"; Kind.AFFIRM -> "heart"; Kind.WIMHOF -> "deep"; else -> "air" })) }
-    var about by remember { mutableStateOf(old?.about ?: "") }
-    var minutes by remember { mutableIntStateOf(old?.minutes ?: 5) }
-    val phases = remember { mutableStateListOf<Phase>().apply { addAll(Practices.parse(old?.pattern ?: "i4,h2,o6")) } }
-    var ramp by remember { mutableStateOf((old?.ramp ?: 0.0) > 0) }
-    val steps = remember { mutableStateListOf<Pair<String, Int>>().apply {
+    var el by remember(old?.id) { mutableStateOf(Element.of(old?.el ?: base?.el?.id ?: when (kind) { Kind.SIT -> "still"; Kind.GUIDED -> "earth"; Kind.AFFIRM -> "heart"; Kind.WIMHOF -> "deep"; else -> "air" })) }
+    var about by remember(old?.id) { mutableStateOf(old?.about ?: "") }
+    var minutes by remember(old?.id) { mutableIntStateOf(old?.minutes ?: base?.minutes ?: 5) }
+    val dr = remember(old?.id) { val p = old?.toPractice() ?: base; BreathDraft(p?.pattern ?: Practices.parse("i4,h2,o6"), p?.grow) }
+    val steps = remember(old?.id) { mutableStateListOf<Pair<String, Int>>().apply {
         addAll((old?.steps ?: "").lines().filter { it.isNotBlank() }.map { l -> l.substringAfter('|').trim() to (l.substringBefore('|').trim().toIntOrNull() ?: 60) }); if (isEmpty()) add("" to 60) } }
-    var bell by remember { mutableIntStateOf(old?.bell ?: 0) }
-    var rounds by remember { mutableIntStateOf(old?.rounds ?: 3) }
-    var breaths by remember { mutableIntStateOf(old?.breaths ?: 30) }
-    var hold by remember { mutableIntStateOf(old?.hold ?: 60) }
-    var deck by remember { mutableStateOf(old?.deck ?: "own") }
-    val ok = name.isNotBlank() && when (kind) { Kind.BREATH -> phases.any { it.ph == Ph.IN } && phases.any { it.ph == Ph.OUT }; Kind.GUIDED -> steps.any { it.first.isNotBlank() }; else -> true }
+    var bell by remember(old?.id) { mutableIntStateOf(old?.bell ?: 0) }
+    var rounds by remember(old?.id) { mutableIntStateOf(old?.rounds ?: 3) }
+    var breaths by remember(old?.id) { mutableIntStateOf(old?.breaths ?: 30) }
+    var hold by remember(old?.id) { mutableIntStateOf(old?.hold ?: 60) }
+    var deck by remember(old?.id) { mutableStateOf(old?.deck ?: "own") }
+    val ok = name.isNotBlank() && when (kind) { Kind.BREATH -> dr.phases.any { it.ph == Ph.IN } && dr.phases.any { it.ph == Ph.OUT || it.ph == Ph.FREE }; Kind.GUIDED -> steps.any { it.first.isNotBlank() }; else -> true }
     Page(if (old == null) tr("Своя практика", "Your own practice") else old.name, { nav.pop() }) {
         app.puffling.ui.components.Hint("own", d.s.seen, app.puffling.ui.components.Icons.EDIT, tr("Своя практика", "Your own practice"), tr("Дайте название и соберите её: фазы дыхания, колокольчики или шаги своими словами. Она появится в своей стихии.", "Name it and build it: breath phases, bells or steps in your own words. It shows up in its family."), Modifier.padding(bottom = 10.dp))
         Text(kind.label, style = T.sec.copy(color = C.acc))
@@ -291,24 +302,7 @@ fun OwnPage(id: Long, kind0: String, d: Data, nav: Nav) {
         Section(tr("Стихия", "Family"))
         FlowChips(Element.entries.map { it.id to it.label }, el.id) { el = Element.of(it) }
         when (kind) {
-            Kind.BREATH -> {
-                Section(tr("Один круг дыхания", "One round of breath"))
-                phases.forEachIndexed { i, ph ->
-                    Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Row(Modifier.weight(1f).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                            listOf(Ph.IN, Ph.HOLD, Ph.OUT, Ph.EMPTY, Ph.TOP).forEach { p -> Chip(p.label, ph.ph == p, color = phColor(p)) { phases[i] = ph.copy(ph = p) } } }
-                        Stepper(ph.secs, { phases[i] = ph.copy(secs = it.coerceIn(.5, 30.0)) })
-                        Box(Modifier.size(32.dp).clip(CircleShape).clickable { if (phases.size > 1) phases.removeAt(i) }, contentAlignment = Alignment.Center) { Icon(Icons.CLOSE, C.mute, 16.dp) }
-                    }
-                }
-                Text(tr("+ фаза", "+ phase"), style = T.smallB.copy(color = C.acc), modifier = Modifier.clickable { phases += Phase(Ph.OUT, 4.0) }.padding(vertical = 6.dp))
-                val cyc = phases.sumOf { it.secs }
-                Text(tr("Круг ${fmt1(cyc)} с · ${fmt1(60 / cyc.coerceAtLeast(.5))} вдохов в минуту", "A round of ${fmt1(cyc)} s · ${fmt1(60 / cyc.coerceAtLeast(.5))} breaths a minute"), style = T.small)
-                Row(Modifier.padding(top = 8.dp).clickable { ramp = !ramp }, verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(22.dp).clip(CircleShape).background(if (ramp) C.acc else C.track), contentAlignment = Alignment.Center) { if (ramp) Icon(Icons.CHECK, Color.White, 13.dp) }
-                    Text(tr("  Выдох понемногу удлиняется", "  The out-breath slowly grows"), style = T.body) }
-                MinutesRow(minutes) { minutes = it }
-            }
+            Kind.BREATH -> BreathEditor(dr, old == null && base == null, tableMax(d), el, minutes, { el = it }) { minutes = it }
             Kind.SIT -> { MinutesRow(minutes) { minutes = it }
                 Section(tr("Колокольчик внутри", "A bell during it"))
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) { listOf(0, 1, 2, 3, 5, 10).forEach { b -> Chip(if (b == 0) tr("нет", "none") else tr("каждые $b", "every $b"), bell == b) { bell = b } } } }
@@ -336,8 +330,8 @@ fun OwnPage(id: Long, kind0: String, d: Data, nav: Nav) {
         }
         Spacer(Modifier.height(20.dp))
         Btn(tr("Сохранить", "Save"), Modifier.fillMaxWidth(), enabled = ok) {
-            val p = OwnPractice(id = old?.id ?: 0, name = name.trim(), kind = kind.code, el = el.id, about = about.trim(), minutes = minutes, pattern = Practices.code(phases),
-                ramp = if (ramp) .5 else 0.0, steps = steps.filter { it.first.isNotBlank() }.joinToString("\n") { "${it.second}|${it.first.trim().replace('\n', ' ')}" },
+            val p = OwnPractice(id = old?.id ?: 0, name = name.trim(), kind = kind.code, el = el.id, about = about.trim(), minutes = minutes, pattern = Practices.code(dr.phases, dr.grow),
+                ramp = 0.0, steps = steps.filter { it.first.isNotBlank() }.joinToString("\n") { "${it.second}|${it.first.trim().replace('\n', ' ')}" },
                 rounds = rounds, breaths = breaths, bell = bell, hold = hold, deck = deck, created = old?.created ?: 0)
             c.write { saveOwn(p); say(tr("Практика сохранена", "Practice saved")) }; nav.pop()
         }
@@ -346,14 +340,23 @@ fun OwnPage(id: Long, kind0: String, d: Data, nav: Nav) {
     }
 }
 
+/** A stepper's step for seconds: finer for short phases, coarser for long rests and holds. */
+internal fun secsStep(v: Double) = when { v >= 60 -> 15.0; v >= 20 -> 5.0; else -> .5 }
+
 @Composable
-private fun MinutesRow(m: Int, on: (Int) -> Unit) {
-    Section(tr("Минут обычно", "Minutes usually"))
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { listOf(1, 2, 3, 5, 10, 15, 20, 30).forEach { v -> Chip("$v", m == v, Modifier.weight(1f)) { on(v) } } }
+internal fun LabeledRow(label: String, content: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = T.small, modifier = Modifier.width(72.dp)); content() }
 }
 
 @Composable
-private fun Stepper(v: Double, on: (Double) -> Unit, step: Double = .5) {
+internal fun MinutesRow(m: Int, on: (Int) -> Unit) {
+    Section(tr("Минут обычно", "Minutes usually"))
+    FlowChips(listOf(1, 2, 3, 5, 10, 15, 20, 30).map { "$it" to "$it" }, "$m") { on(it.toInt()) }
+}
+
+@Composable
+internal fun Stepper(v: Double, on: (Double) -> Unit, step: Double = .5) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Box(Modifier.size(30.dp).clip(CircleShape).background(C.card2).clickable { on(v - step) }, contentAlignment = Alignment.Center) { Text("−", style = T.bodyB) }
         Text(fmt1(v), style = T.numS, modifier = Modifier.width(40.dp), textAlign = androidx.compose.ui.text.style.TextAlign.Center)
@@ -372,6 +375,7 @@ fun BoltPage(d: Data, nav: Nav) {
     LaunchedEffect(state) { while (state == 1) { secs = ((System.currentTimeMillis() - start) / 1000).toInt(); delay(100) } }
     val past = d.sessions.filter { it.practice == "bolt" }.sortedBy { it.start }
     Page(tr("Тест задержки", "Breath-hold test"), { nav.pop() }) {
+        SpotHeader("stopwatch", Color(Element.DEEP.color), Modifier.padding(bottom = 12.dp))
         app.puffling.ui.components.Hint("bolt", d.s.seen, app.puffling.ui.components.Icons.TIMER, tr("Тест задержки", "Breath-hold test"), tr("Раз в неделю, в покое. Не терпите – останавливайтесь при первом желании вдохнуть.", "Once a week, at rest. Do not push – stop at the first wish to breathe."), Modifier.padding(bottom = 10.dp))
         Text(tr("Контрольная пауза: сколько секунд вы спокойно обходитесь без вдоха после обычного выдоха. Чем дольше, тем ровнее дыхание в жизни. Делайте утром или в покое, раз в неделю – и смотрите, как растёт.",
             "The control pause: how many seconds you calmly go without breathing after a normal breath out. The longer, the calmer your everyday breathing. Do it in the morning or at rest, once a week – and watch it grow."), style = T.body)
