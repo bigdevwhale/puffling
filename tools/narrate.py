@@ -1,5 +1,5 @@
 """
-Records the voice of every stock step of the guided practices (#6) with open neural voices:
+Records the voice of every stock step of the guided practices (#6) and every stock affirmation (#8) with open neural voices:
 Silero (Russian) and Kokoro (English), the same voices and settings as Serene's narrator.
 Output: app/src/main/assets/voice/<lang>/<hash>.webm, Opus in WebM. The hash must match Voice.key() in
 the app: the first 16 hex digits of SHA-1 over the trimmed UTF-8 text. Russian lines with gender marks
@@ -21,6 +21,7 @@ import tempfile
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PRACTICES = os.path.join(ROOT, 'app', 'src', 'main', 'java', 'app', 'puffling', 'domain', 'Practices.kt')
+AFFIRMATIONS = os.path.join(os.path.dirname(PRACTICES), 'Affirmations.kt')
 OUT = os.path.join(ROOT, 'app', 'src', 'main', 'assets', 'voice')
 
 RU_SPEAKER = os.environ.get('VOICE_RU_SPEAKER', 'xenia')
@@ -41,10 +42,12 @@ def unescape(s):
 
 
 def lines(lang):
-    """Every stock step in one language; a Russian line with {м|ж} marks gives both forms."""
+    """Every stock step and affirmation in one language; a Russian line with {м|ж} marks gives both forms."""
     src = open(PRACTICES, encoding='utf-8').read()
     out, seen = [], set()
-    for ru, en in re.findall(r'Step\(' + STRING + r',\s*' + STRING, src):
+    pairs = re.findall(r'Step\(' + STRING + r',\s*' + STRING, src)
+    pairs += re.findall(STRING + r' to ' + STRING, open(AFFIRMATIONS, encoding='utf-8').read())
+    for ru, en in pairs:
         t = unescape(ru if lang == 'ru' else en).strip()
         forms = [MARK.sub(lambda m: m.group(1), t), MARK.sub(lambda m: m.group(2), t)] if lang == 'ru' else [t]
         for f in forms:

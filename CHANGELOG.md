@@ -6,6 +6,23 @@ line "<!-- tg", then 2-4 short lines in Russian for users (what is new, what is 
 then close it like any HTML comment. The release notes carry it, and the chat bot posts those lines.
 -->
 
+## [1.5.0] - 2026-12-30
+
+### Added
+- **Affirmations your way (#8).** Choose how many phrases (3, 5, 10 or the whole deck) and the background sound. Swipe the phrases forward and back, or let them turn by themselves every 10, 20 or 30 seconds.
+- **The phrases can be read aloud.** The built-in ones are recorded by the same calm voice as the guided steps. Your own phrases are read by the phone's voice. Tap a phrase to hear it again.
+- **Guided practices can be shorter or longer.** Pick the minutes before the start; the voice always finishes a step before the next one.
+
+### Fixed
+- Today's mix has as many phrases as it says, even without your own or favourite ones: it used to deal three.
+
+<!-- tg
+Puffling: слова дня – как вам удобно
+Перед началом можно выбрать, сколько будет фраз, и фон: море, дождь, ветер, костёр или тишину. Фразы листаются пальцем в обе стороны или сменяются сами.
+Фразы можно слушать: встроенные записаны спокойным голосом, а свои читает голос телефона.
+У практик с шагами теперь выбирается длительность.
+-->
+
 ## [1.4.0] - 2026-12-19
 
 ### Added

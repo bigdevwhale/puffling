@@ -82,7 +82,7 @@ import kotlinx.coroutines.launch
 
 fun kindIcon(k: Kind) = when (k) { Kind.BREATH -> Icons.WIND; Kind.WIMHOF -> Icons.DROP; Kind.SIT -> Icons.LOTUS; Kind.GUIDED -> Icons.LEAF; Kind.AFFIRM -> Icons.HEART }
 fun elIcon(e: Element) = when (e) { Element.AIR -> Icons.WIND; Element.DEEP -> Icons.DROP; Element.STILL -> Icons.LOTUS; Element.EARTH -> Icons.LEAF; Element.HEART -> Icons.HEART; Element.LIGHT -> Icons.SUN }
-fun lengthOf(p: Practice) = if (p.kind == Kind.BREATH && p.rounds0 > 0) tr("~${Math.round(p.secsFor(0) / 60)} мин", "~${Math.round(p.secsFor(0) / 60)} min") else when (p.kind) { Kind.GUIDED -> mins(p.guidedSecs); Kind.WIMHOF -> count(p.rounds, "раунд", "раунда", "раундов", "round", "rounds"); Kind.AFFIRM -> tr("5 фраз", "5 phrases"); else -> tr("${p.minutes} мин", "${p.minutes} min") }
+fun lengthOf(p: Practice) = if (p.kind == Kind.BREATH && p.rounds0 > 0) tr("~${Math.round(p.secsFor(0) / 60)} мин", "~${Math.round(p.secsFor(0) / 60)} min") else when (p.kind) { Kind.GUIDED -> mins(p.guidedSecs); Kind.WIMHOF -> count(p.rounds, "раунд", "раунда", "раундов", "round", "rounds"); Kind.AFFIRM -> tr("фраза за фразой", "phrase by phrase"); else -> tr("${p.minutes} мин", "${p.minutes} min") }
 
 /** The family's face on the practices tab: the pet that loves it. */
 private fun familyPet(e: Element) = when (e) { Element.AIR -> "puffin"; Element.DEEP -> "puffer"; Element.STILL -> "cat"; Element.EARTH -> "heron"; Element.HEART -> "panda"; Element.LIGHT -> "moth" }

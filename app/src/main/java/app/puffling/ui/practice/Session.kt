@@ -44,7 +44,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -119,7 +118,7 @@ import kotlinx.coroutines.launch
 /** Options of the start page that a launch passes on. */
 data class Opts(val minutes: Int? = null, val rounds: Int? = null, val breaths: Int? = null, val sound: String? = null, val bellKind: String? = null,
                 val belly: Boolean? = null, val voice: Boolean? = null, val deck: String? = null, val before: Int = 0, val cycles: Int = 0, val level: String? = null, val inhale: Double? = null, val exhale: Double? = null,
-                val max: Int? = null)
+                val max: Int? = null, val count: Int? = null, val auto: Int? = null, val stretch: Double = 1.0)
 
 /** The longest hold the apnea tables are set from: the one the user chose, or their best so far, or a minute and a half. */
 fun tableMax(d: Data): Int = d.s.maxHold.takeIf { it > 0 } ?: (d.sessions.filter { it.practice != "bolt" }.flatMap { it.holdList() }.maxOrNull() ?: 90).let { (it + 14) / 15 * 15 }.coerceIn(45, 300)
@@ -134,11 +133,14 @@ fun feelColor(n: Int) = when (n) { 1 -> Color(0xFF5E9C76); 2 -> Color(0xFF7DB0A0
 /** Starts a practice with the settings' defaults and [o], and opens the session screen. */
 fun launch(ctx: Context, d: Data, nav: Nav, id: String, course: String = "", bell: Long = 0, o: Opts = Opts()) {
     val p0 = Practices.of(id).let { if (it.table) Practices.table(id, o.max ?: tableMax(d)) else it }
-    val p = if (p0.kind == Kind.AFFIRM && o.deck != null) p0.copy(deck = o.deck) else p0
+    val p = if (p0.kind == Kind.AFFIRM && o.deck != null) p0.copy(deck = o.deck) else if (p0.kind == Kind.GUIDED) p0.stretched(o.stretch) else p0
+    val n = o.count ?: d.s.affCount
+    val cards = if (p.kind == Kind.AFFIRM) Affirmations.deal(p.deck.ifEmpty { "mix" }, d.affs, d.s.favs, today(), n).ifEmpty { Affirmations.deal("mix", d.affs, d.s.favs, today(), n) } else emptyList()
     val lv = if (p.kind == Kind.WIMHOF) levelOf(p, o.level ?: d.s.whLevel) else null
     val pl = Plan(p, o.minutes ?: p.minutes, o.rounds ?: lv?.defaultRounds ?: p.rounds, o.breaths ?: p.breaths, o.sound ?: (if (id == "bell") "none" else d.s.sound), o.bellKind ?: d.s.bellKind,
         d.s.volume, d.s.cues, d.s.haptics, o.belly ?: false, course, o.before, bell, cycles = if (id == "bell") 3 else if (o.cycles > 0) o.cycles else p.rounds0,
-        level = lv, inhale = o.inhale ?: d.s.whIn, exhale = o.exhale ?: d.s.whOut, voice = o.voice ?: d.s.voice)
+        level = lv, inhale = o.inhale ?: d.s.whIn, exhale = o.exhale ?: d.s.whOut, voice = o.voice ?: if (p.kind == Kind.AFFIRM) d.s.affVoice else d.s.voice,
+        cards = cards, auto = o.auto ?: d.s.affAuto)
     Player.start(ctx, pl)
     nav.push(Screen.Playing)
 }
@@ -156,7 +158,10 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
     var sound by remember { mutableStateOf(d.s.sound) }
     var bellKind by remember { mutableStateOf(d.s.bellKind) }
     var belly by remember { mutableStateOf(d.s.belly) }
-    var voice by remember { mutableStateOf(d.s.voice) }
+    var voice by remember { mutableStateOf(if (p.kind == Kind.AFFIRM) d.s.affVoice else d.s.voice) }
+    var count by remember { mutableIntStateOf(d.s.affCount) }
+    var auto by remember { mutableIntStateOf(d.s.affAuto) }
+    var stretch by remember { mutableStateOf(1.0) }
     var deck by remember { mutableStateOf(p.deck.ifEmpty { "mix" }) }
     var before by remember { mutableIntStateOf(0) }
     var level by remember { mutableStateOf(d.s.whLevel) }
@@ -185,7 +190,7 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
                     Emblem(p, 54.dp) }
             }
             Text(p.name, style = T.title.copy(fontSize = 24.sp), textAlign = TextAlign.Center, modifier = Modifier.padding(top = 10.dp))
-            val meta = listOfNotNull(p.el.label, when (p.kind) { Kind.SIT -> null; Kind.BREATH -> if (p.rounds0 > 0) lengthOf(p) else null; else -> lengthOf(p) },
+            val meta = listOfNotNull(p.el.label, when (p.kind) { Kind.SIT -> null; Kind.BREATH -> if (p.rounds0 > 0) lengthOf(p) else null; Kind.AFFIRM -> null; else -> lengthOf(p) },
                 if (p.kind == Kind.BREATH && !p.table) p.shape else null)
             Text(meta.joinToString(" · "), style = T.small.copy(color = col), modifier = Modifier.padding(top = 2.dp))
             if (course != null) Text(tr("Курс «${course.name}», день ${(b.course.substringAfter(':').toIntOrNull() ?: 0) + 1}", "Course «${course.name}», day ${(b.course.substringAfter(':').toIntOrNull() ?: 0) + 1}"),
@@ -224,16 +229,23 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
                         OptRow(tr("Темп", "Pace")) { Row(verticalAlignment = Alignment.CenterVertically) { TempoStep(inhale) { inhale = it }; Text(" / ", style = T.small); TempoStep(exhale) { exhale = it } } }
                         OptRow(tr("Всего", "In all")) { Text(tr("~${(lv.estimateSeconds(rr, inhale, exhale) / 60).toInt()} мин", "~${(lv.estimateSeconds(rr, inhale, exhale) / 60).toInt()} min"), style = T.small.copy(color = C.ink)) }
                     }
-                    Kind.AFFIRM -> OptRow(tr("Слова", "Words")) {
+                    Kind.GUIDED -> OptRow(tr("Минут", "Minutes")) {
+                        ChipsScroll(listOf(.6, 1.0, 1.5, 2.0).map { "$it" to "~${((p.stretched(it).guidedSecs + 30) / 60).coerceAtLeast(1)}" }.distinctBy { it.second }, "$stretch") { stretch = it.toDouble() } }
+                    Kind.AFFIRM -> { OptRow(tr("Слова", "Words")) {
                         ChipsScroll(listOf("mix" to tr("Микс дня", "Today's mix")) + (if (d.s.favs.isNotEmpty()) listOf("fav" to tr("Любимые", "Favourites")) else emptyList()) +
                             (if (d.affs.isNotEmpty()) listOf("own" to tr("Свои", "My own")) else emptyList()) + Affirmations.themes.map { it.id to it.name }, deck) { deck = it } }
+                        val size = Affirmations.size(deck, d.affs, d.s.favs)
+                        val opts = listOf(3, 5, 10).filter { it < size }
+                        OptRow(tr("Сколько", "How many")) { ChipsScroll(opts.map { "$it" to "$it" } + ("0" to if (deck == "mix") "$size" else tr("Все · $size", "All · $size")), if (count in opts) "$count" else "0") { count = it.toInt() } }
+                        OptRow(tr("Листать", "Turning")) { ChipsScroll(listOf("0" to tr("Вручную", "By hand"), "10" to tr("По 10 с", "Every 10 s"), "20" to tr("20 с", "20 s"), "30" to tr("30 с", "30 s")), "$auto") { auto = it.toInt() } }
+                    }
                     else -> {}
                 }
-                if (p.kind != Kind.AFFIRM) OptRow(tr("Фон", "Sound")) {
+                OptRow(tr("Фон", "Sound")) {
                     ChipsScroll(listOf("sea" to tr("Море", "Sea"), "rain" to tr("Дождь", "Rain"), "wind" to tr("Ветер", "Wind"), "fire" to tr("Костёр", "Fire"), "none" to tr("Тишина", "Silence")), sound) { sound = it } }
-                if (p.kind == Kind.GUIDED) OptRow(tr("Голос", "Voice")) {
+                if (p.kind == Kind.GUIDED || p.kind == Kind.AFFIRM) OptRow(tr("Голос", "Voice")) {
                     Row(Modifier.fillMaxWidth().clickable { voice = !voice }, verticalAlignment = Alignment.CenterVertically) {
-                        Text(tr("читает шаги вслух – можно закрыть глаза", "reads the steps aloud – close your eyes"), style = T.small, modifier = Modifier.weight(1f))
+                        Text(if (p.kind == Kind.AFFIRM) tr("читает фразы, а вы повторяете", "reads the phrases, you repeat them") else tr("читает шаги вслух – можно закрыть глаза", "reads the steps aloud – close your eyes"), style = T.small, modifier = Modifier.weight(1f))
                         androidx.compose.material3.Switch(voice, { voice = it }, colors = androidx.compose.material3.SwitchDefaults.colors(checkedTrackColor = C.acc)) } }
                 if (p.kind == Kind.SIT || p.kind == Kind.GUIDED) OptRow(tr("Колокол", "Bell")) {
                     ChipsScroll(listOf("bowl" to tr("Чаша", "Bowl"), "bell" to tr("Колокол", "Bell"), "chime" to tr("Тингша", "Tingsha"), "gong" to tr("Гонг", "Gong")), bellKind) { bellKind = it; app.puffling.work.Synth.ring(it, d.s.volume) } }
@@ -250,9 +262,9 @@ fun StartPage(b: Screen.Begin, d: Data, nav: Nav) {
         }
         Btn(tr("Начать", "Begin"), Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), color = col) {
             nav.pop()
-            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, voice, deck, before, level = level, inhale = inhale, exhale = exhale, max = max))
+            launch(ctx, d, nav, p.id, b.course, b.bell, Opts(minutes, rounds, breaths, sound, bellKind, belly, voice, deck, before, level = level, inhale = inhale, exhale = exhale, max = max, count = count, auto = auto, stretch = stretch))
             val keepLevel = p.level.isEmpty() && p.kind == Kind.WIMHOF
-            ctx.container.write { settings.update { it.copy(belly = belly, voice = voice, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale,
+            ctx.container.write { settings.update { it.copy(belly = belly, voice = if (p.kind == Kind.GUIDED) voice else it.voice, affVoice = if (p.kind == Kind.AFFIRM) voice else it.affVoice, affCount = count, affAuto = auto, sound = sound, bellKind = bellKind, whLevel = if (keepLevel) level else it.whLevel, whIn = inhale, whOut = exhale,
                 maxHold = if (p.table) max else it.maxHold) } }
         }
     }
@@ -364,7 +376,7 @@ fun SessionScreen(d: Data, nav: Nav) {
         if (saving) return
         val secs = Player.t.toInt()
         val holds = Player.holds.toList(); val notes = Player.notes.toList(); val noted = HashMap(Player.noted)
-        val said = saidList.toList(); saidList.clear()
+        val said = Player.saidTexts.toList()
         val bpm = if (pl.belly) BreathSensor.average() else 0.0
         val round = Player.round + 1
         if (secs < 10 && p.id != "bell") { Player.stop(ctx); nav.pop(); return }
@@ -413,12 +425,9 @@ fun SessionScreen(d: Data, nav: Nav) {
             Ghost(tr("Продолжить", "Keep going"), Modifier.weight(1f)) { ask = false }
             Btn(tr("Закончить", "Finish"), Modifier.weight(1f)) { ask = false; if (Player.wh?.phase == WhPhase.HOLD) Player.endHold(); Player.finish(false) }
         }
-        Text(tr("Выйти без сохранения", "Leave without saving"), style = T.smallB.copy(color = C.bad), modifier = Modifier.padding(top = 14.dp).clickable { ask = false; Player.stop(ctx); saidList.clear(); nav.pop() })
+        Text(tr("Выйти без сохранения", "Leave without saving"), style = T.smallB.copy(color = C.bad), modifier = Modifier.padding(top = 14.dp).clickable { ask = false; Player.stop(ctx); nav.pop() })
     }
 }
-
-/** Phrases said aloud this session (kept outside the player: they are only text). */
-val saidList = mutableStateListOf<String>()
 
 private fun timeLine(pl: Plan): String {
     val t = Player.t.toInt()
@@ -613,44 +622,52 @@ private fun Guided(d: Data, pl: Plan) {
     }
 }
 
-/** Affirmations: a card at a time, said aloud (the phone listens) or just tapped. */
+/** Affirmations: a card at a time, leafed through by hand or by the clock; said aloud (the phone listens) or just tapped. */
 @Composable
 private fun Affirm(d: Data, pl: Plan) {
     val ctx = LocalContext.current
-    val cards = remember { Affirmations.deal(pl.p.deck.ifEmpty { "mix" }, d.affs, d.s.favs, today()).ifEmpty { Affirmations.deal("mix", d.affs, d.s.favs, today()) } }
+    val cards = pl.cards
     val a: Aff? = cards.getOrNull(Player.card)
     var heard by remember(Player.card) { mutableStateOf<Float?>(null) }
     val canListen = remember { Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).resolveActivity(ctx.packageManager) != null }
-    fun said() { a?.let { saidList += it.text; Player.said++ }; next(cards.size) }
+    val pager = androidx.compose.foundation.pager.rememberPagerState(Player.card) { cards.size }
+    // the clock and the buttons turn the page; a finger turns the player
+    LaunchedEffect(Player.card) { if (pager.currentPage != Player.card) pager.animateScrollToPage(Player.card) }
+    LaunchedEffect(pager) { androidx.compose.runtime.snapshotFlow { if (pager.isScrollInProgress) -1 else pager.currentPage }.collect { if (it >= 0) Player.toCard(it) } }
     val listen = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val got = r.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
         val k = if (a == null) 0f else Affirmations.heard(a.text, got)
         heard = k
-        if (k >= .6f) said()
+        if (k >= .6f) Player.sayCard()
     }
     if (a == null) { LaunchedEffect(Unit) { Player.finish(true) }; return }
     val lead = d.leader
     Column(Modifier.fillMaxSize().padding(horizontal = 24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
         if (lead != null) Creature(lead.species, maxOf(lead.stage(), Stage.BABY), if (Player.said > 0) Pose.JOY else Pose.IDLE, 130.dp, lead.shiny, lungs = Player.lungs, glow = false)
         Text("${Player.card + 1} / ${cards.size}", style = T.small.copy(color = Color.White.copy(alpha = .5f)), modifier = Modifier.padding(top = 10.dp))
-        AnimatedContent(a.text, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "aff") {
-            Text("«$it»", style = T.h2.copy(color = Color.White, fontSize = 24.sp, lineHeight = 32.sp, fontStyle = FontStyle.Italic), textAlign = TextAlign.Center, modifier = Modifier.padding(vertical = 22.dp))
+        androidx.compose.foundation.pager.HorizontalPager(pager, Modifier.fillMaxWidth().height(176.dp), pageSpacing = 24.dp) { i ->
+            val text = cards[i].text; val long = text.length > 90
+            Box(Modifier.fillMaxSize().clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null, enabled = pl.voice) { Player.repeatCard() }, contentAlignment = Alignment.Center) {
+                Text("«$text»", style = T.h2.copy(color = Color.White, fontSize = if (long) 18.sp else 24.sp, lineHeight = if (long) 25.sp else 32.sp, fontStyle = FontStyle.Italic), textAlign = TextAlign.Center,
+                    modifier = Modifier.verticalScroll(rememberScrollState()).padding(vertical = 12.dp)) }
         }
+        if (pl.auto > 0) Box(Modifier.padding(bottom = 14.dp).width(160.dp).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .15f))) {
+            Box(Modifier.fillMaxWidth((Player.cardT / pl.auto).coerceIn(0f, 1f)).height(3.dp).background(Color.White.copy(alpha = .6f))) }
         heard?.let { if (it < .6f) Text(tr("Не расслышал. Попробуйте ещё раз или нажмите «Сказал{|а}».", "Didn't quite hear it. Try again or tap «Said it»."), style = T.small.copy(color = Color(0xFFFFC98A)), textAlign = TextAlign.Center) }
-        Text(tr("Скажите вслух, медленно, как будто это правда. Это правда.", "Say it aloud, slowly, as if it were true. It is."), style = T.small.copy(color = Color.White.copy(alpha = .6f)), textAlign = TextAlign.Center)
-        Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        Text(if (pl.auto > 0) tr("Повторяйте вслух или про себя: фразы сменяются сами.", "Repeat it aloud or silently: the phrases turn by themselves.") else tr("Скажите вслух, медленно, как будто это правда. Это правда.", "Say it aloud, slowly, as if it were true. It is."), style = T.small.copy(color = Color.White.copy(alpha = .6f)), textAlign = TextAlign.Center)
+        if (pl.auto == 0) Row(Modifier.padding(top = 20.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             if (canListen) Btn(tr("Сказать", "Speak"), color = Color.White, ink = Color(0xFF16263A)) {
+                app.puffling.work.Voice.stop()
                 runCatching { listen.launch(Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                     .putExtra(RecognizerIntent.EXTRA_LANGUAGE, if (app.puffling.domain.Lang.ru) "ru-RU" else "en-GB").putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
                     .putExtra(RecognizerIntent.EXTRA_PROMPT, a.text)) } }
-            Btn(tr("Сказал{|а}", "Said it"), color = Color(0x33FFFFFF), ink = Color.White) { said() }
+            Btn(tr("Сказал{|а}", "Said it"), color = Color(0x33FFFFFF), ink = Color.White) { Player.sayCard() }
         }
-        Text(tr("Пропустить", "Skip"), style = T.small.copy(color = Color.White.copy(alpha = .5f)), modifier = Modifier.padding(top = 14.dp).clickable { next(cards.size) })
+        Text(if (Player.card == cards.size - 1) tr("Закончить", "Finish") else tr("Листайте пальцем или нажмите: дальше", "Swipe, or tap for the next"), style = T.small.copy(color = Color.White.copy(alpha = .5f)),
+            modifier = Modifier.padding(top = 10.dp).clickable { Player.toCard(Player.card + 1) }.padding(8.dp))
         if (Player.said > 0) Text(tr("В море ушло бутылок: ${Player.said}", "Bottles sent to sea: ${Player.said}"), style = T.tiny.copy(color = Color(0xFF8FD0EA)), modifier = Modifier.padding(top = 10.dp))
     }
 }
-
-private fun next(n: Int) { Player.card++; if (Player.card >= n) Player.finish(true) }
 
 /** After the bell: how it is now, then save. */
 @Composable

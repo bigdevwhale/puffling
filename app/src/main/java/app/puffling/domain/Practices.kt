@@ -144,6 +144,8 @@ data class Practice(
         return if (a == b) a else "$a → $b"
     }
     val guidedSecs get() = steps.sumOf { it.secs }
+    /** The same steps, each [k] times as long: a guided practice made shorter or longer. */
+    fun stretched(k: Double) = if (k == 1.0) this else copy(steps = steps.map { it.copy(secs = Math.round(it.secs * k).toInt().coerceAtLeast(6)) })
 }
 
 object Practices {

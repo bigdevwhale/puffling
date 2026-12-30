@@ -26,6 +26,9 @@ object Voice {
         index.getOrPut(lang()) { runCatching { ctx.assets.list("voice/${lang()}")?.toSet() }.getOrNull().orEmpty() }
     }.contains(name)
 
+    /** Something is being said. */
+    val busy: Boolean get() = player != null || runCatching { tts?.isSpeaking == true }.getOrDefault(false)
+
     /** Wakes the phone's voice early, so a step of one's own isn't read late. */
     fun warm(ctx: Context) {
         if (tts != null) return
@@ -43,22 +46,28 @@ object Voice {
         val name = key(text) + ".webm"
         if (has(ctx, name)) {
             val fd = runCatching { ctx.assets.openFd("voice/${lang()}/$name") }.getOrNull()
-            if (fd != null) {
-                val mp = MediaPlayer()
-                val ok = runCatching {
-                    mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
-                    mp.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length)
-                    fd.close()
-                    mp.prepare()
-                    val v = (.35f + volume * .65f).coerceIn(0f, 1f)
-                    mp.setVolume(v, v)
-                    mp.setOnCompletionListener { runCatching { it.release() }; if (player === it) player = null }
-                    mp.start()
-                }.isSuccess
-                if (ok) { player = mp; return }
-                runCatching { mp.release() }
-            }
+            if (fd != null && play(volume) { it.setDataSource(fd.fileDescriptor, fd.startOffset, fd.length); fd.close() }) return
         }
+        phone(ctx, text, volume)
+    }
+
+    private fun play(volume: Float, source: (MediaPlayer) -> Unit): Boolean {
+        val mp = MediaPlayer()
+        val ok = runCatching {
+            mp.setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
+            source(mp)
+            mp.prepare()
+            val v = (.35f + volume * .65f).coerceIn(0f, 1f)
+            mp.setVolume(v, v)
+            mp.setOnCompletionListener { runCatching { it.release() }; if (player === it) player = null }
+            mp.setOnErrorListener { m, _, _ -> runCatching { m.release() }; if (player === m) player = null; true }
+            mp.start()
+        }.isSuccess
+        if (ok) player = mp else runCatching { mp.release() }
+        return ok
+    }
+
+    private fun phone(ctx: Context, text: String, volume: Float) {
         warm(ctx)
         if (!ttsReady) return
         val b = Bundle().apply { putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, (.35f + volume * .65f).coerceIn(0f, 1f)) }

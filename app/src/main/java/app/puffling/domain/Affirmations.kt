@@ -149,22 +149,30 @@ object Affirmations {
 
     /**
      * The cards for an affirmation session: a [deck] theme, «own», «fav» or «mix» (the day's mix:
-     * one each from three themes, plus a favourite or own one). Stable for the day.
+     * one each from the first themes, plus two favourite or own ones; without those, more from the themes).
+     * [n] phrases, 0 for the whole deck. Stable for the day.
      */
     fun deal(deck: String, own: List<app.puffling.data.OwnAff>, favs: Set<String>, day: Long, n: Int = 5): List<Aff> {
         val ownA = own.map { Aff("u${it.id}", it.text, "own", true) }
         val all = builtin() + ownA
         val r = Rand(hash("aff$day$deck"))
-        fun pick(l: List<Aff>, k: Int) = l.sortedBy { hash(it.id + day) }.take(k)
+        fun pick(l: List<Aff>, k: Int) = l.sortedBy { hash(it.id + day) }.let { if (k > 0) it.take(k) else it }
         return when (deck) {
             "own" -> pick(ownA, n)
             "fav" -> pick(all.filter { it.id in favs }, n)
-            "mix", "" -> { val ths = themes.sortedBy { hash(it.id + day) }.take(3)
+            "mix", "" -> { val k = if (n > 0) n else 20; val ths = themes.sortedBy { hash(it.id + day) }.take((k - 2).coerceAtLeast(1))
                 val l = ths.map { th -> val i = r.int(th.lines.size); Aff("${th.id}:$i", tr(th.lines[i].first, th.lines[i].second), th.id) }
                 val extra = pick(all.filter { it.id in favs } + ownA, 2)
-                (l + extra).distinctBy { it.id }.take(n) }
+                (l + extra + pick(all, 0)).distinctBy { it.id }.take(k) }
             else -> pick(all.filter { it.theme == deck }, n)
         }
+    }
+
+    /** How many phrases a deck holds. */
+    fun size(deck: String, own: List<app.puffling.data.OwnAff>, favs: Set<String>): Int = when (deck) {
+        "own" -> own.size
+        "fav" -> builtin().count { it.id in favs } + own.count { "u${it.id}" in favs }
+        else -> byId[deck]?.lines?.size ?: 20
     }
 
     /** The affirmation of the day for the home screen. */

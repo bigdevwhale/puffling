@@ -34,7 +34,9 @@ data class Plan(
     val belly: Boolean, val course: String = "", val before: Int = 0, val bell: Long = 0,
     val cycles: Int = 0,             // a fixed number of breaths instead of minutes (the bell: three)
     val level: WimHofLevel? = null, val inhale: Double = WimHofEngine.DEFAULT_INHALE, val exhale: Double = WimHofEngine.DEFAULT_EXHALE,
-    val voice: Boolean = false,      // guided steps read aloud (#6)
+    val voice: Boolean = false,      // guided steps and affirmations read aloud (#6, #8)
+    val cards: List<app.puffling.domain.Aff> = emptyList(), // AFFIRM: the phrases of this session
+    val auto: Int = 0,               // AFFIRM: seconds a phrase stays before the next, 0 = by hand
 )
 
 /**
@@ -69,8 +71,13 @@ object Player {
     var step by mutableIntStateOf(0); private set
     var stepT by mutableFloatStateOf(0f); private set
     val notes = mutableStateListOf<String>()
-    var said by mutableIntStateOf(0)
-    var card by mutableIntStateOf(0)
+    /** Phrases said aloud this session. */
+    val saidTexts = mutableStateListOf<String>()
+    val said get() = saidTexts.size
+    var card by mutableIntStateOf(0); private set
+    /** Seconds this phrase has been up, and seconds since the voice fell silent. */
+    var cardT by mutableFloatStateOf(0f); private set
+    private var quietT = 0f
     val noted = HashMap<String, Int>()
     var notedN by mutableIntStateOf(0)
 
@@ -92,7 +99,7 @@ object Player {
         plan = pl; t = 0f; paused = false; done = false
         phase = null; phaseLeft = 0f; lungs = 0f; cycles = 0; cycleStart = 0f; phaseIdx = -1; phaseStart = 0f
         holds.clear(); wh = if (pl.p.kind == Kind.WIMHOF) WimHofEngine(pl.level ?: WimHofLevel.BEGINNER, pl.rounds, pl.inhale, pl.exhale) else null
-        step = 0; stepT = 0f; notes.clear(); said = 0; card = 0; noted.clear(); notedN = 0; lastBell = 0; targetRung = false
+        step = 0; stepT = 0f; notes.clear(); saidTexts.clear(); card = 0; cardT = 0f; quietT = 0f; noted.clear(); notedN = 0; lastBell = 0; targetRung = false
         lens = if (pl.p.kind == Kind.BREATH) pl.p.lens(0) else emptyList(); cut = null; warned = false
         Synth.warm(); if (pl.cues && pl.p.kind == Kind.BREATH) Thread {
             // every breath sound the session will need, made before it is
@@ -102,7 +109,10 @@ object Player {
         if (pl.belly) BreathSensor.start(ctx)
         val k = pl.p.kind
         if (k == Kind.SIT || k == Kind.GUIDED) Synth.ring(pl.bellKind, pl.volume)
-        if (k == Kind.GUIDED && pl.voice) { Voice.warm(ctx); say(pl, 2500) }
+        if (pl.voice && (k == Kind.GUIDED || k == Kind.AFFIRM)) {
+            Voice.warm(ctx)
+            say(pl, if (k == Kind.AFFIRM) 900 else 2500)
+        }
         if (k != Kind.AFFIRM) SessionService.start(ctx, pl.p.name)
         var last = SystemClock.elapsedRealtime()
         var hushed = false
@@ -135,9 +145,17 @@ object Player {
                 stepT += dt
                 lungs = if (pl.belly) BreathSensor.level else (.5f - .5f * cos(2 * PI.toFloat() * t / 10f))
                 val st = pl.p.steps.getOrNull(step)
-                if (st == null) finish(true) else if (stepT >= st.secs) next()
+                if (st == null) finish(true) else if (stepT >= st.secs && !(pl.voice && stepT < st.secs + 60 && Voice.busy)) next() // the voice finishes its step
             }
-            Kind.AFFIRM -> { lungs = .5f - .5f * cos(2 * PI.toFloat() * t / 8f) }
+            Kind.AFFIRM -> {
+                lungs = .5f - .5f * cos(2 * PI.toFloat() * t / 8f)
+                if (pl.auto > 0) {
+                    cardT += dt
+                    quietT = if (pl.voice && cardT < pl.auto + 60 && Voice.busy) 0f else quietT + dt
+                    // after the voice there is time to repeat the phrase
+                    if (cardT >= pl.auto && (!pl.voice || quietT >= REPEAT)) sayCard()
+                }
+            }
         }
     }
 
@@ -250,6 +268,28 @@ object Player {
         if (e.breatheIn()) { holds += held.toInt(); frame++; plan?.let { if (it.cues) Synth.play(Synth.breath(true, WimHofEngine.REC_IN), it.volume); if (it.haptics) buzz(30) } }
     }
 
+    private const val REPEAT = 4f
+
+    /** Turns to phrase [i], forward or back; past the last one the session ends. */
+    fun toCard(i: Int) {
+        val pl = plan ?: return
+        if (done || i == card || i < 0) return
+        Voice.stop()
+        if (i >= pl.cards.size) { finish(true); return }
+        card = i; cardT = 0f; quietT = 0f
+        say(pl, 500)
+    }
+
+    /** The phrase was said: it counts once, and the next one comes. */
+    fun sayCard() {
+        val a = plan?.cards?.getOrNull(card) ?: return
+        if (a.text !in saidTexts) saidTexts += a.text
+        toCard(card + 1)
+    }
+
+    /** Reads the current phrase again. */
+    fun repeatCard() { val pl = plan ?: return; if (!done) { quietT = 0f; say(pl, 0) } }
+
     /** The next step of a guided practice (by the clock or a tap). */
     fun next() {
         val pl = plan ?: return
@@ -260,10 +300,10 @@ object Player {
     /** Reads the step aloud after the bell has sounded, if the voice is on. */
     private fun say(pl: Plan, after: Long) {
         if (!pl.voice) return
-        val text = pl.p.steps.getOrNull(step)?.text ?: return
+        val text = (if (pl.p.kind == Kind.AFFIRM) pl.cards.getOrNull(card)?.text else pl.p.steps.getOrNull(step)?.text) ?: return
         val ctx = app ?: return
-        val at = step
-        scope.launch { delay(after); if (plan === pl && step == at && !done) Voice.say(ctx, text, pl.volume) }
+        val at = step; val on = card
+        scope.launch { delay(after); if (plan === pl && step == at && card == on && !done && !paused) Voice.say(ctx, text, pl.volume) }
     }
 
     fun note(k: String) { noted[k] = (noted[k] ?: 0) + 1; notedN++ }

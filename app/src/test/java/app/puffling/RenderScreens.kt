@@ -62,7 +62,7 @@ class RenderScreens {
             "5-pet" to (2 to "pet:${pets.first().id}"), "6-session" to (3 to "session:${last.id}"), "7-begin-box" to (1 to "begin:box"), "7b-begin-wimhof" to (1 to "begin:wimhof"),
             "8-shop" to (0 to "shop"), "9-settings" to (0 to "settings"), "10-aquarium" to (1 to "aquarium"), "11-affirmations" to (1 to "affirmations"),
             "12-course" to (1 to "course:calm"), "13-bolt" to (1 to "bolt"), "15-quick" to (0 to "quick"), "16-own" to (1 to "own:b"), "16c-own-new-bottom" to (1 to "own:b"),
-            "17-share-sheet" to (0 to "share:WEEK"), "7c-begin-co2" to (1 to "begin:co2"), "7d-begin-ladder" to (1 to "begin:ladder"), "16b-own-grow" to (1 to "ownid:$grown"),
+            "17-share-sheet" to (0 to "share:WEEK"), "7e-begin-affirm" to (1 to "begin:affirm"), "7f-begin-guided" to (1 to "begin:gratitude"), "7c-begin-co2" to (1 to "begin:co2"), "7d-begin-ladder" to (1 to "begin:ladder"), "16b-own-grow" to (1 to "ownid:$grown"),
         )
         var i by mutableIntStateOf(-1)
         rule.mainClock.autoAdvance = false
@@ -83,7 +83,8 @@ class RenderScreens {
         val s = runBlocking { c.settings.now() }
         fun play(id: String, name: String, after: () -> Unit = {}) {
             val p = Practices.of(id)
-            rule.runOnUiThread { Player.start(rule.activity, Plan(p, p.minutes, 3, 30, "none", "bowl", 0f, false, false, false, level = if (p.kind.code == "w") WimHofLevel.BEGINNER else null)); after() }
+            rule.runOnUiThread { Player.start(rule.activity, Plan(p, p.minutes, 3, 30, "none", "bowl", 0f, false, false, false, level = if (p.kind.code == "w") WimHofLevel.BEGINNER else null,
+                cards = if (p.kind.code == "a") app.puffling.domain.Affirmations.deal("mix", emptyList(), emptySet(), 100) else emptyList())); after() }
             Start.tab = 0; Start.open = null; rule.runOnUiThread { i += 1 }
             repeat(4) { Thread.sleep(400); org.robolectric.shadows.ShadowLooper.idleMainLooper() }
             shot(name)
@@ -95,7 +96,7 @@ class RenderScreens {
         play("wimhof", "21-play-wimhof") { Player.wh?.tick(12.0) }
         play("wimhof", "22-play-hold") { Player.wh?.tick(200.0); Player.wh?.tick(70.0) }
         play("candle", "23-play-candle")
-        play("affirm", "24-play-affirm")
+        play("affirm", "24-play-affirm") { Player.toCard(2) }
         play("gratitude", "25-play-gratitude") { Player.next() }
         // every card, feed and story
         val data = runBlocking { app.puffling.ui.Data(c.settings.now(), c.dao.sessionList(), c.dao.petList(), c.dao.ownList(), c.dao.affList(), c.dao.bottleList(), c.dao.bellList()) }
